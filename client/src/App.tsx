@@ -5,6 +5,7 @@ import { Route, Router, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import Home from "./pages/Home";
+import ControlsSmoke from "./pages/ControlsSmoke";
 
 
 function AppRoutes() {
@@ -12,6 +13,7 @@ function AppRoutes() {
     <Router base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
       <Switch>
         <Route path={"/"} component={Home} />
+        <Route path={"/controls-smoke"} component={ControlsSmoke} />
         <Route path={"/404"} component={NotFound} />
         {/* Final fallback route */}
         <Route component={NotFound} />

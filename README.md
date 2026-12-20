@@ -1,6 +1,12 @@
 # Sigma Water
 
-A high-performance, interactive water rendering demonstration built with **Babylon.js**, recreating the advanced features including realistic wave simulation, dynamic visual effects, and real-time parameter controls.
+> Status note (2026-04-01): this repository contains both the demo app and the publishable `@sigma-water/core` runtime package. The canonical library API documentation now lives in `packages/sigma-water-core/README.md`.
+
+A high-performance Sigma Water workspace containing a Babylon.js/WebGPU demo application and the reusable `@sigma-water/core` runtime library.
+
+## Library API
+
+For the npm-facing API, installation guidance, public exports, and runtime requirements, see `packages/sigma-water-core/README.md`.
 
 ## Features
 
@@ -12,6 +18,8 @@ A high-performance, interactive water rendering demonstration built with **Babyl
 
 ### 🎮 Interactive Controls
 All parameters are adjustable in real-time with live value display:
+
+> Source of truth: active control keys and defaults are defined in `packages/sigma-water-core/src/water/WaterTypeRegistry.ts` and `client/src/components/WaterControls.tsx`.
 
 | Control | Range | Default | Effect |
 |---------|-------|---------|--------|
@@ -89,6 +97,46 @@ The demo will be available at `http://localhost:3000`
 pnpm run build
 pnpm run start
 ```
+
+### Verification
+```bash
+pnpm run verify:all
+```
+
+This runs unit tests, TypeScript checks, and runtime log verification.
+
+For runtime-only validation:
+```bash
+pnpm run verify:runtime-log
+```
+
+This command checks the most recent 10-minute window in `.manus-logs/browserConsole.log` for critical rendering failure signatures.
+It also fails if the newest log entry is stale (older than 20 minutes), preventing false passes on outdated logs.
+
+For marker validation (fresh successful render evidence):
+```bash
+pnpm run verify:render-markers
+```
+
+This checks the same log window for first-frame and render-health success markers.
+If first-frame is not present in the current window, timestamped shader-switch success markers are accepted as alternate render evidence.
+
+For CI contexts where runtime logs may not exist:
+```bash
+pnpm run verify:ci
+```
+
+This runs tests, type checks, runtime failure-signature scanning, and render-marker validation.
+Both log-based checks are configured with `--allow-missing-file true` so CI can pass in environments without browser log capture.
+
+For local concise output:
+```bash
+pnpm run verify:concise
+```
+
+This is the same validation set as `verify:all`, using a dot reporter for shorter test output.
+
+GitHub Actions workflow is available at `.github/workflows/verify.yml` and runs on push + pull request.
 
 ## Browser Requirements
 - **WebGL2** support (all modern browsers)

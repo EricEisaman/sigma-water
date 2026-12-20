@@ -16,6 +16,8 @@ export interface IWater {
   readonly supportsFoam: boolean;
   readonly supportsCaustics: boolean;
   readonly shaderControlKeys: readonly ShaderControlKey[];
+  /** Controls consumed on CPU rather than declared as shader uniforms. */
+  readonly cpuControlKeys?: readonly ShaderControlKey[];
 }
 
 /**
@@ -157,7 +159,6 @@ export const GerstnerWaves: IWater = {
     'underwaterColorR',
     'underwaterColorG',
     'underwaterColorB',
-    'causticIntensity',
     'specularIntensity',
     'skyReflectionMix',
     'normalDetailStrength',
@@ -174,7 +175,16 @@ export const OceanWaves: IWater = {
   description: 'Reference ocean profile using Seascape-style wave model',
   supportsFoam: true,
   supportsCaustics: false,
-  shaderControlKeys: ['waveAmplitude'],
+  shaderControlKeys: [
+    'waveAmplitude',
+    'underwaterEnabled',
+    'underwaterTransitionDepth',
+    'underwaterFogDensity',
+    'underwaterHorizonMix',
+    'underwaterColorR',
+    'underwaterColorG',
+    'underwaterColorB',
+  ],
 } as const;
 
 export const ToonWater: IWater = {
@@ -194,9 +204,6 @@ export const ToonWater: IWater = {
     'foamIntensity',
     'foamWidth',
     'foamNoiseFactor',
-    'foamCellScale',
-    'foamShredSlope',
-    'foamFizzWeight',
     'intersectionFoamEnabled',
     'intersectionFoamIntensity',
     'intersectionFoamWidth',
@@ -220,9 +227,6 @@ export const ToonWater: IWater = {
     'toonLightColorG',
     'toonLightColorB',
     'specularIntensity',
-    'skyReflectionMix',
-    'normalDetailStrength',
-    'normalDistanceFalloff',
   ],
 } as const;
 
@@ -378,6 +382,14 @@ export const RippleFlux: IWater = {
     'underwaterColorR',
     'underwaterColorG',
     'underwaterColorB',
+  ],
+  cpuControlKeys: [
+    'rippleRadius',
+    'rippleStrength',
+    'rippleDamping',
+    'ripplePropagation',
+    'boatWakeStrength',
+    'boatWakeRadius',
   ],
 } as const;
 

@@ -21,6 +21,8 @@ import {
   type BoatModelId,
   type IslandModelId,
   normalizeBoatModelId,
+  getSupportedShaderControlKeys,
+  type ShaderContractLanguage,
   ShaderControlKey,
   WaterType, 
   WATER_TYPES, 
@@ -38,6 +40,7 @@ interface WaterControlsProps {
   onBoatModelChange?: (modelId: BoatModelId) => void;
   onIslandModelChange?: (modelId: IslandModelId) => void;
   onCollisionModeChange?: (mode: number) => void;
+  shaderLanguage?: ShaderContractLanguage | 'unknown';
 }
 
 const SKY_PRESET_OPTIONS = [
@@ -426,7 +429,7 @@ function getStartupSettingsResolution(): StartupSettingsResolution {
   };
 }
 
-export function WaterControls({ onParameterChange, onCameraChange, onTopDownView, onShaderChange, onSkyPresetChange, onBoatModelChange, onIslandModelChange, onCollisionModeChange }: WaterControlsProps) {
+export function WaterControls({ onParameterChange, onCameraChange, onTopDownView, onShaderChange, onSkyPresetChange, onBoatModelChange, onIslandModelChange, onCollisionModeChange, shaderLanguage }: WaterControlsProps) {
   const startupResolution = useState<StartupSettingsResolution>(() => getStartupSettingsResolution())[0];
   const initialValues = startupResolution.initialValues;
 
@@ -1435,8 +1438,14 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setExpandedSection(expandedSection === section ? null : section);
   };
 
-  const activeWater = getWaterTypeById(serializeWaterType(waterType));
-  const activeShaderControls = new Set<ShaderControlKey>(activeWater.shaderControlKeys);
+  const activeWaterId = serializeWaterType(waterType);
+  const activeWater = getWaterTypeById(activeWaterId);
+  const activeShaderControls = new Set<ShaderControlKey>(
+    getSupportedShaderControlKeys(
+      activeWaterId,
+      shaderLanguage === 'wgsl' || shaderLanguage === 'glsl' ? shaderLanguage : undefined
+    )
+  );
   const supportsShaderControl = (key: ShaderControlKey): boolean => activeShaderControls.has(key);
   const hasEffectControls = [
     'foamIntensity',

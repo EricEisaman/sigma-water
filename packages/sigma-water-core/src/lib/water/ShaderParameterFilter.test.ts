@@ -1,5 +1,6 @@
 import {
   filterParameterStateForShader,
+  getSupportedShaderControlKeys,
   isParameterSupportedForShader,
   isShaderControlKey,
 } from './ShaderParameterFilter';
@@ -62,6 +63,44 @@ describe('ShaderParameterFilter', () => {
         expect(isParameterSupportedForShader(key, water.id)).toBe(water.shaderControlKeys.includes(key));
       }
       expect(isParameterSupportedForShader('cameraHeight', water.id)).toBe(true);
+    }
+  });
+
+  test('per-language support unions back to the listed controls', () => {
+    for (const water of WATER_TYPES) {
+      const wgsl = getSupportedShaderControlKeys(water.id, 'wgsl');
+      const glsl = getSupportedShaderControlKeys(water.id, 'glsl');
+
+      expect(new Set([...wgsl, ...glsl])).toEqual(new Set(water.shaderControlKeys));
+
+      for (const key of water.cpuControlKeys ?? []) {
+        expect(wgsl).toContain(key);
+        expect(glsl).toContain(key);
+      }
+    }
+  });
+
+  test('filtering and support checks honor the selected language', () => {
+    for (const water of WATER_TYPES) {
+      for (const language of ['wgsl', 'glsl'] as const) {
+        const supported = getSupportedShaderControlKeys(water.id, language);
+        const input: Record<string, number> = { cameraHeight: 50 };
+        for (const key of SHADER_CONTROL_KEYS) {
+          input[key] = 1;
+        }
+
+        const filtered = filterParameterStateForShader(input, water.id, language);
+
+        expect(filtered.cameraHeight).toBe(50);
+        for (const key of SHADER_CONTROL_KEYS) {
+          expect(Object.prototype.hasOwnProperty.call(filtered, key)).toBe(
+            supported.includes(key)
+          );
+          expect(isParameterSupportedForShader(key, water.id, language)).toBe(
+            supported.includes(key)
+          );
+        }
+      }
     }
   });
 });

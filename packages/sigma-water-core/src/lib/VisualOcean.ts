@@ -34,7 +34,7 @@ import { parseWaterTypeId, type WaterTypeId } from '../water/WaterTypeRegistry';
 import { normalizeBoatModelId, isIslandModelId, type BoatModelId, type IslandModelId } from '../models/objectModels';
 import { ShaderRegistry } from './shaders/ShaderRegistry';
 import { SHADER_DEFINITIONS } from './shaders/definitions';
-import { filterParameterStateForShader, isParameterSupportedForShader } from './water/ShaderParameterFilter';
+import { filterParameterStateForShader, isParameterSupportedForShader, type ShaderContractLanguage } from './water/ShaderParameterFilter';
 import { RippleFluxSimulation } from './water/RippleFluxSimulation';
 import { WaterMeshFactory } from './water/WaterMeshFactory';
 import { boostedCameraSpeed, topDownCameraPosition } from './camera';
@@ -1697,7 +1697,7 @@ export class VisualOcean {
       // Switch shader in registry
       this.shaderRegistry.switchTo(nextWaterType, this.oceanMesh);
       this.currentShaderName = nextWaterType;
-      this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, nextWaterType));
+      this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, nextWaterType, this.activeShaderContractLanguage()));
       this.shaderRegistry.setUniform('time', this.elapsedTime);
       if (nextWaterType === 'rippleFlux') {
         this.applyRippleFluxUniforms();
@@ -1746,7 +1746,7 @@ export class VisualOcean {
       );
       this.syncRippleFluxFieldToOceanMesh();
       this.shaderRegistry.switchTo(this.currentShaderName, this.oceanMesh);
-      this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, this.currentShaderName));
+      this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, this.currentShaderName, this.activeShaderContractLanguage()));
       this.shaderRegistry.setUniform('time', this.elapsedTime);
       this.applyCollisionUniforms();
       if (this.isRippleFluxActive()) {
@@ -1830,7 +1830,7 @@ export class VisualOcean {
       return;
     }
 
-    if (!isParameterSupportedForShader(key, this.currentShaderName)) {
+    if (!isParameterSupportedForShader(key, this.currentShaderName, this.activeShaderContractLanguage())) {
       return;
     }
 
@@ -1928,6 +1928,16 @@ export class VisualOcean {
     return this.config.environmentMapPath;
   }
 
+  private activeShaderContractLanguage(): ShaderContractLanguage | undefined {
+    if (this.activeShaderLanguage === ShaderLanguage.WGSL) {
+      return 'wgsl';
+    }
+    if (this.activeShaderLanguage === ShaderLanguage.GLSL) {
+      return 'glsl';
+    }
+    return undefined;
+  }
+
   public getRendererInfo(): { renderer: 'webgpu' | 'webgl' | 'unknown'; shaderLanguage: 'wgsl' | 'glsl' | 'unknown' } {
     return {
       renderer: this.activeRenderer ?? 'unknown',
@@ -1999,7 +2009,7 @@ export class VisualOcean {
             );
             this.syncRippleFluxFieldToOceanMesh();
             this.shaderRegistry.switchTo(this.currentShaderName, this.oceanMesh);
-            this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, this.currentShaderName));
+            this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, this.currentShaderName, this.activeShaderContractLanguage()));
             this.shaderRegistry.setUniform('time', this.elapsedTime);
             this.applyCollisionUniforms();
 

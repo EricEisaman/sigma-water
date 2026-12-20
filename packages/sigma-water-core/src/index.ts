@@ -23,6 +23,10 @@ export {
   type WaterTypeId,
 } from './water/WaterTypeRegistry';
 
+export {
+  getSupportedShaderControlKeys,
+  type ShaderContractLanguage,
+} from './lib/water/ShaderParameterFilter';
 export { VisualOcean } from './lib/VisualOcean';
 export { type VisualOceanConfig } from './lib/VisualOcean';
 export { type IWaterMesh, type IWaterMeshConfig } from './lib/water/WaterMeshFactory';

@@ -257,6 +257,7 @@ export default function Home() {
           onBoatModelChange={handleBoatModelChange}
           onIslandModelChange={handleIslandModelChange}
           onCollisionModeChange={setCollisionMode}
+          shaderLanguage={rendererInfo.shaderLanguage}
         />
       )}
 

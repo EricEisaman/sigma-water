@@ -1,5 +1,6 @@
 import { parseDeclaredShaderContract } from '../ShaderContract';
 import { SHADER_DEFINITIONS } from './index';
+import { SHADER_CONTROL_KEYS, WATER_TYPES } from '../../../water/WaterTypeRegistry';
 
 function sortedUnique(values: Iterable<string>): string[] {
   return [...new Set(values)].sort();
@@ -31,6 +32,29 @@ describe('shader definition contracts', () => {
     }
 
     expect(manifest).toMatchSnapshot();
+  });
+
+  test('aligns listed shader controls with declared uniforms', () => {
+    for (const water of WATER_TYPES) {
+      const definition = SHADER_DEFINITIONS.find((candidate) => candidate.id === water.id);
+      if (!definition) {
+        throw new Error(`${water.id} is missing its shader definition`);
+      }
+
+      const contracts = declaredContracts(definition);
+      const declared = new Set([...contracts.wgsl.uniforms, ...contracts.glsl.uniforms]);
+      const cpuControlKeys = new Set(water.cpuControlKeys ?? []);
+      const listedShaderControls = water.shaderControlKeys.filter(
+        (key) => !cpuControlKeys.has(key)
+      );
+
+      expect(listedShaderControls.filter((key) => !declared.has(key))).toEqual([]);
+
+      const declaredControlKeys = SHADER_CONTROL_KEYS.filter((key) => declared.has(key));
+      expect(
+        declaredControlKeys.filter((key) => !water.shaderControlKeys.includes(key))
+      ).toEqual([]);
+    }
   });
 
   for (const definition of SHADER_DEFINITIONS) {

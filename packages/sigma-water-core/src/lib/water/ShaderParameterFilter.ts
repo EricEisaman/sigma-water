@@ -1,4 +1,61 @@
-import { getWaterTypeById, SHADER_CONTROL_KEYS, type WaterTypeId } from '../../water/WaterTypeRegistry';
+import {
+  getWaterTypeById,
+  SHADER_CONTROL_KEYS,
+  type ShaderControlKey,
+  type WaterTypeId,
+} from '../../water/WaterTypeRegistry';
+import {
+  parseDeclaredShaderContract,
+  type ShaderContractLanguage,
+} from '../shaders/ShaderContract';
+import { SHADER_DEFINITIONS } from '../shaders/definitions';
+
+export type { ShaderContractLanguage };
+
+const supportedControlKeysCache = new Map<string, readonly ShaderControlKey[]>();
+
+/**
+ * Listed controls that the selected shader language actually declares,
+ * plus controls consumed on CPU. Without a language, returns the listed
+ * union across both languages.
+ */
+export function getSupportedShaderControlKeys(
+  shaderId: WaterTypeId,
+  language?: ShaderContractLanguage
+): readonly ShaderControlKey[] {
+  const water = getWaterTypeById(shaderId);
+
+  if (!language) {
+    return water.shaderControlKeys;
+  }
+
+  const cacheKey = `${shaderId}:${language}`;
+  const cached = supportedControlKeysCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const definition = SHADER_DEFINITIONS.find((candidate) => candidate.id === shaderId);
+  if (!definition) {
+    throw new Error(`${shaderId} is missing its shader definition`);
+  }
+
+  const source = language === 'wgsl' ? definition.shader : definition.shader.fallback;
+  if (!source) {
+    throw new Error(`${shaderId} is missing its GLSL fallback shader`);
+  }
+
+  const declared = new Set(
+    parseDeclaredShaderContract(language, source.vertex, source.fragment).uniforms
+  );
+  const cpuControlKeys = new Set(water.cpuControlKeys ?? []);
+  const supported = water.shaderControlKeys.filter(
+    (key) => declared.has(key) || cpuControlKeys.has(key)
+  );
+
+  supportedControlKeysCache.set(cacheKey, supported);
+  return supported;
+}
 
 export function isShaderControlKey(key: string): boolean {
   return (SHADER_CONTROL_KEYS as readonly string[]).includes(key);
@@ -6,9 +63,12 @@ export function isShaderControlKey(key: string): boolean {
 
 export function filterParameterStateForShader(
   parameterState: Record<string, number>,
-  shaderId: WaterTypeId
+  shaderId: WaterTypeId,
+  language?: ShaderContractLanguage
 ): Record<string, number> {
-  const supported = new Set(getWaterTypeById(shaderId).shaderControlKeys as readonly string[]);
+  const supported = new Set(
+    getSupportedShaderControlKeys(shaderId, language) as readonly string[]
+  );
   const next: Record<string, number> = {};
 
   for (const [key, value] of Object.entries(parameterState)) {
@@ -20,10 +80,14 @@ export function filterParameterStateForShader(
   return next;
 }
 
-export function isParameterSupportedForShader(key: string, shaderId: WaterTypeId): boolean {
+export function isParameterSupportedForShader(
+  key: string,
+  shaderId: WaterTypeId,
+  language?: ShaderContractLanguage
+): boolean {
   if (!isShaderControlKey(key)) {
     return true;
   }
 
-  return getWaterTypeById(shaderId).shaderControlKeys.includes(key as any);
+  return getSupportedShaderControlKeys(shaderId, language).includes(key as ShaderControlKey);
 }

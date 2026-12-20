@@ -1590,9 +1590,6 @@ export class VisualOcean {
     if (this.islandIntersectionFoamTexture) {
       this.shaderRegistry.setUniform('islandIntersectionFoamField', this.islandIntersectionFoamTexture);
     }
-    if (this.currentShaderName === 'gerstnerWaves') {
-      this.shaderRegistry.setUniform('collisionFoamStrength', this.collisionMode === 1 ? 1.2 : 1.0);
-    }
     this.shaderRegistry.setUniform('boatIntersectionFactor', this.boatIntersectionFactor);
     this.shaderRegistry.setUniform('islandIntersectionFactor', this.islandIntersectionFactor);
     this.shaderRegistry.setUniform(

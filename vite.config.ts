@@ -152,6 +152,17 @@ function vitePluginManusDebugCollector(): Plugin {
 
 const plugins = [react(), tailwindcss(), jsxLocPlugin(), vitePluginManusRuntime(), vitePluginManusDebugCollector()];
 
+const allowedHosts = [
+  ".manuspre.computer",
+  ".manus.computer",
+  ".manus-asia.computer",
+  ".manuscomputer.ai",
+  ".manusvm.computer",
+  ".app.github.dev",
+  "localhost",
+  "127.0.0.1",
+];
+
 export default defineConfig({
   plugins,
   resolve: {
@@ -171,20 +182,18 @@ export default defineConfig({
   },
   server: {
     port: 3000,
-    strictPort: false, // Will find next available port if 3000 is busy
+    strictPort: true,
     host: true,
-    allowedHosts: [
-      ".manuspre.computer",
-      ".manus.computer",
-      ".manus-asia.computer",
-      ".manuscomputer.ai",
-      ".manusvm.computer",
-      "localhost",
-      "127.0.0.1",
-    ],
+    allowedHosts,
     fs: {
       strict: true,
       deny: ["**/.*"],
     },
+  },
+  preview: {
+    port: 3000,
+    strictPort: true,
+    host: true,
+    allowedHosts,
   },
 });

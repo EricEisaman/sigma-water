@@ -26,7 +26,7 @@ function registerServiceWorker(): void {
 	}
 
 	window.addEventListener('load', () => {
-		void navigator.serviceWorker.register('/sw.js').catch((error) => {
+		void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((error) => {
 			console.error('Service worker registration failed:', error);
 		});
 	});

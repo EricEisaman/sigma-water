@@ -39,7 +39,7 @@ export default function Home() {
 
         // Create and initialize ocean
         const ocean = new VisualOcean(canvas, {
-          assetBaseUrl: '/assets',
+          assetBaseUrl: `${import.meta.env.BASE_URL}assets`,
           // React owns listener lifecycle in this integration layer.
           enableGlobalListeners: false,
         });
@@ -145,7 +145,7 @@ export default function Home() {
 
   const handleSkyPresetChange = useCallback((skyPresetFile: string) => {
     if (oceanRef.current) {
-      const requestedPath = `/assets/images/${skyPresetFile}`;
+      const requestedPath = `${import.meta.env.BASE_URL}assets/images/${skyPresetFile}`;
       traceControlSync('sky.dispatch', { requested: requestedPath, before: oceanRef.current.getCurrentEnvironmentMapPath() });
       void oceanRef.current.switchSky(requestedPath).finally(() => {
         traceControlSync('sky.applied', { requested: requestedPath, after: oceanRef.current?.getCurrentEnvironmentMapPath() });

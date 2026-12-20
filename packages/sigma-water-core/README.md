@@ -20,15 +20,15 @@ pnpm add @sigma-water/core @babylonjs/core @babylonjs/loaders
 
 ### Main runtime
 
-- `VisualOcean`
-- `VisualOceanConfig`
+- `SigmaWater`
+- `SigmaWaterConfig`
 
-`VisualOcean` is the primary runtime class exported by the library.
+`SigmaWater` is the primary runtime class exported by the library.
 
 ```ts
-import { VisualOcean } from '@sigma-water/core';
+import { SigmaWater } from '@sigma-water/core';
 
-const ocean = new VisualOcean(canvas, {
+const ocean = new SigmaWater(canvas, {
   assetBaseUrl: '/assets',
   enableGlobalListeners: true,
 });
@@ -36,10 +36,10 @@ const ocean = new VisualOcean(canvas, {
 await ocean.initialize();
 ```
 
-### VisualOceanConfig
+### SigmaWaterConfig
 
 ```ts
-type VisualOceanConfig = {
+type SigmaWaterConfig = {
   assetBaseUrl?: string;
   environmentMapPath?: string;
   modelsBasePath?: string;
@@ -52,7 +52,7 @@ type VisualOceanConfig = {
 - `modelsBasePath`: explicit GLB directory. Defaults to `${assetBaseUrl}/models/`.
 - `enableGlobalListeners`: whether the runtime attaches resize and keyboard listeners. Defaults to `true`.
 
-### VisualOcean methods
+### SigmaWater methods
 
 - `initialize(): Promise<void>`
 - `dispose(): void`
@@ -110,13 +110,13 @@ These constants are the public source of truth for selectable built-in object mo
 
 ```ts
 import {
-  VisualOcean,
+  SigmaWater,
   WATER_TYPES,
   BOAT_MODEL_OPTIONS,
   ISLAND_MODEL_OPTIONS,
 } from '@sigma-water/core';
 
-const ocean = new VisualOcean(canvas, {
+const ocean = new SigmaWater(canvas, {
   assetBaseUrl: '/assets',
 });
 
@@ -130,7 +130,7 @@ ocean.updateParameter('waveAmplitude', 2.2);
 ## Boundary Notes
 
 - This package has no React imports and no React runtime dependency.
-- The package is browser-oriented today because `VisualOcean` requires an `HTMLCanvasElement` and uses browser timing/input primitives.
+- The package is browser-oriented today because `SigmaWater` requires an `HTMLCanvasElement` and uses browser timing/input primitives.
 - Internal shader registry, shader definitions, and WGSL implementation files are not part of the stable public API unless exported from `src/index.ts`.
 
 ## Consumer Guidance

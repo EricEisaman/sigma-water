@@ -26,8 +26,8 @@ import {
   ShaderControlKey,
   WaterType, 
   WATER_TYPES, 
-  parseWaterType, 
-  serializeWaterType,
+  parseWaterTypeId, 
+  serializeWaterTypeId,
   getWaterTypeById 
 } from '@sigma-water/core';
 
@@ -198,7 +198,7 @@ const DEFAULT_VALUES: ControlValues = {
   cameraDistance: 100,
   cameraHeight: 50,
   cameraAngle: 0,
-  waterType: { type: 'gerstnerWaves' },
+  waterType: 'lake',
 };
 
 const PARAM_KEYS: Record<keyof ControlValues, string> = {
@@ -287,11 +287,8 @@ function parseControlValue(key: keyof ControlValues, sourceVal: unknown): Contro
   if (sourceVal === undefined || sourceVal === null) return undefined;
 
   if (key === 'waterType') {
-    const typeStr =
-      typeof sourceVal === 'object' && sourceVal !== null && 'type' in sourceVal
-        ? String((sourceVal as { type: unknown }).type)
-        : String(sourceVal);
-    return parseWaterType(typeStr);
+    const typeStr = typeof sourceVal === 'string' ? sourceVal : String(sourceVal);
+    return parseWaterTypeId(typeStr);
   }
 
   if (key === 'boatModel') {
@@ -350,7 +347,7 @@ function buildSearchParamsFromValues(values: ControlValues, cleanOnly = false): 
   CONTROL_KEYS.forEach((key) => {
     if (cleanOnly) {
       if (key === 'waterType') {
-        if (serializeWaterType(values[key]) === serializeWaterType(DEFAULT_VALUES[key])) {
+        if (serializeWaterTypeId(values[key]) === serializeWaterTypeId(DEFAULT_VALUES[key])) {
           return;
         }
       } else if (values[key] === DEFAULT_VALUES[key]) {
@@ -359,7 +356,7 @@ function buildSearchParamsFromValues(values: ControlValues, cleanOnly = false): 
     }
 
     if (key === 'waterType') {
-      params.set(PARAM_KEYS[key], serializeWaterType(values[key]));
+      params.set(PARAM_KEYS[key], serializeWaterTypeId(values[key]));
       return;
     }
     params.set(PARAM_KEYS[key], String(values[key]));
@@ -370,7 +367,7 @@ function buildSearchParamsFromValues(values: ControlValues, cleanOnly = false): 
 function areControlValuesEqual(a: ControlValues, b: ControlValues): boolean {
   return CONTROL_KEYS.every((key) => {
     if (key === 'waterType') {
-      return serializeWaterType(a[key]) === serializeWaterType(b[key]);
+      return serializeWaterTypeId(a[key]) === serializeWaterTypeId(b[key]);
     }
     return a[key] === b[key];
   });
@@ -1419,7 +1416,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   }, [setControlStateFromValues, pushValuesToRuntime]);
 
   const handleShaderChange = useCallback((shaderName: string) => {
-    const newWaterType = parseWaterType(shaderName);
+    const newWaterType = parseWaterTypeId(shaderName);
     setWaterType(newWaterType);
     if (onShaderChange) {
       onShaderChange(newWaterType);
@@ -1438,7 +1435,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setExpandedSection(expandedSection === section ? null : section);
   };
 
-  const activeWaterId = serializeWaterType(waterType);
+  const activeWaterId = serializeWaterTypeId(waterType);
   const activeWater = getWaterTypeById(activeWaterId);
   const activeShaderControls = new Set<ShaderControlKey>(
     getSupportedShaderControlKeys(
@@ -1581,7 +1578,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
               <div className="space-y-2 pl-2">
                 <label className="text-sm font-medium text-slate-300">Shader Material</label>
                 <select
-                  value={serializeWaterType(waterType)}
+                  value={serializeWaterTypeId(waterType)}
                   onChange={(e) => handleShaderChange(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-700/50 border border-slate-600/50 text-white text-sm focus:outline-none focus:border-cyan-400/50 transition-colors"
                 >

@@ -1,18 +1,8 @@
 export {
   WATER_TYPES,
   SHADER_CONTROL_KEYS,
-  GerstnerWaves,
-  OceanWaves,
-  ToonWater,
-  TropicalWaves,
-  StormyWaves,
-  GlassyWaves,
-  RippleFlux,
+  Lake,
   getWaterTypeById,
-  waterTypeToId,
-  idToWaterType,
-  parseWaterType,
-  serializeWaterType,
   parseWaterTypeId,
   serializeWaterTypeId,
   type IWater,
@@ -27,8 +17,8 @@ export {
   getSupportedShaderControlKeys,
   type ShaderContractLanguage,
 } from './lib/water/ShaderParameterFilter';
-export { VisualOcean } from './lib/VisualOcean';
-export { type VisualOceanConfig } from './lib/VisualOcean';
+export { SigmaWater } from './lib/SigmaWater';
+export { type SigmaWaterConfig } from './lib/SigmaWater';
 export { type IWaterMesh, type IWaterMeshConfig } from './lib/water/WaterMeshFactory';
 export { RippleFluxSimulation } from './lib/water/RippleFluxSimulation';
 export {

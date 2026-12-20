@@ -40,11 +40,12 @@ import { WaterMeshFactory } from './water/WaterMeshFactory';
 import { boostedCameraSpeed, topDownCameraPosition } from './camera';
 import { buildIntersectionFoamField } from './water/IntersectionFoamField';
 
-export interface VisualOceanConfig {
+export interface SigmaWaterConfig {
   assetBaseUrl?: string;
   environmentMapPath?: string;
   modelsBasePath?: string;
   enableGlobalListeners?: boolean;
+  enableSkyDome?: boolean;
 }
 
 const BOAT_MODEL_FILES: Record<BoatModelId, string> = {
@@ -66,9 +67,9 @@ const DEFAULT_BOAT_Z = -24;
 const DEFAULT_ISLAND_X = 22;
 const DEFAULT_ISLAND_Z = 10;
 
-export class VisualOcean {
+export class SigmaWater {
   private canvas: HTMLCanvasElement;
-  private config: Required<VisualOceanConfig>;
+  private config: Required<SigmaWaterConfig>;
   private engine: Engine | WebGPUEngine | null = null;
   private scene: Scene | null = null;
   private camera: FreeCamera | null = null;
@@ -204,7 +205,7 @@ export class VisualOcean {
     }
   };
 
-  constructor(canvas: HTMLCanvasElement, config: VisualOceanConfig = {}) {
+  constructor(canvas: HTMLCanvasElement, config: SigmaWaterConfig = {}) {
     this.canvas = canvas;
     const assetBaseUrl = config.assetBaseUrl ?? '/assets';
     this.config = {
@@ -212,6 +213,7 @@ export class VisualOcean {
       environmentMapPath: config.environmentMapPath ?? `${assetBaseUrl}/images/citrus_orchard_road_puresky_1k.exr`,
       modelsBasePath: config.modelsBasePath ?? `${assetBaseUrl}/models/`,
       enableGlobalListeners: config.enableGlobalListeners ?? true,
+      enableSkyDome: config.enableSkyDome ?? true,
     };
   }
 

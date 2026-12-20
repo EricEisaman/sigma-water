@@ -21,15 +21,13 @@ describe('WaterMeshFactory contracts', () => {
       },
     } as any;
 
-    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'gerstnerWaves')).toBe(true);
-    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'oceanWaves')).toBe(true);
+    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'lake')).toBe(true);
   });
 
   test('needsMeshRecreation defaults unknown metadata to groundStandard', () => {
     const currentMesh = { metadata: {} } as any;
 
-    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'gerstnerWaves')).toBe(true);
-    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'oceanWaves')).toBe(true);
+    expect(WaterMeshFactory.needsMeshRecreation(currentMesh, 'lake')).toBe(true);
   });
 
   test('needsAdaptiveRetier reacts to camera distance bands for adaptive types', () => {
@@ -41,11 +39,11 @@ describe('WaterMeshFactory contracts', () => {
     } as any;
 
     expect(
-      WaterMeshFactory.needsAdaptiveRetier(currentMesh, 'oceanWaves', { x: 0, y: 40, z: 0 })
+      WaterMeshFactory.needsAdaptiveRetier(currentMesh, 'lake', { x: 0, y: 40, z: 0 })
     ).toBe(true);
 
     expect(
-      WaterMeshFactory.needsAdaptiveRetier(currentMesh, 'oceanWaves', { x: 320, y: 80, z: 260 })
+      WaterMeshFactory.needsAdaptiveRetier(currentMesh, 'lake', { x: 320, y: 80, z: 260 })
     ).toBe(false);
   });
 });

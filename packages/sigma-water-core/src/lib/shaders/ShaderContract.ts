@@ -59,11 +59,16 @@ function parseGlsl(vertexSource: string, fragmentSource: string): DeclaredShader
     match = pattern.exec(source);
   }
 
+  // Attributes come from vertex shader only
+  const attributes = sortedUnique(
+    collect(vertexSource, /^attribute\s+[A-Za-z_]\w*\s+([A-Za-z_]\w*)\s*;/gm).concat(
+      collect(vertexSource, /^in\s+[A-Za-z_]\w*\s+([A-Za-z_]\w*)\s*;/gm)
+    )
+  );
+
   return {
     uniforms: sortedUnique(uniforms.filter((name) => !BABYLON_BUILTIN_UNIFORMS.has(name))),
-    attributes: sortedUnique(
-      collect(source, /^attribute\s+[A-Za-z_]\w*\s+([A-Za-z_]\w*)\s*;/gm)
-    ),
+    attributes,
     samplers: sortedUnique(samplers),
   };
 }

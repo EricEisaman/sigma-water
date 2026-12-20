@@ -40,7 +40,7 @@ Declarative registry for all shaders:
 
 ### Integration
 
-**VisualOcean.ts** - Main renderer class
+**SigmaWater.ts** - Main renderer class
 - Initializes ShaderRegistry on startup
 - Automatic registration of SHADER_DEFINITIONS
 - Seamless shader switching via `switchShader()`
@@ -172,17 +172,17 @@ export const newWaterDefinition: ShaderRegistryEntry = {
 
 ```typescript
 // From WaterControls or any component
-visualOcean.switchShader('tropicalWaves');
+sigmaWater.switchShader('tropicalWaves');
 
 // With fade transition
-visualOcean.switchShader('stormyWaves'); // 300ms fade by default
+sigmaWater.switchShader('stormyWaves'); // 300ms fade by default
 ```
 
 ### Setting Uniforms
 
 ```typescript
 // Access active shader
-const registry = visualOcean.getShaderRegistry();
+const registry = sigmaWater.getShaderRegistry();
 registry.setUniform('amplitude', 2.5);
 registry.setUniforms({
   amplitude: 2.5,
@@ -201,7 +201,7 @@ registry.setUniforms({
 - [x] 6 shader definitions created with distinct aesthetics
 - [x] Smooth 300ms fade transitions
 - [x] Uniform preservation across switches
-- [x] VisualOcean integration complete
+- [x] SigmaWater integration complete
 - [x] WaterControls UI integration ready
 - [x] All code compiles without errors
 - [x] Production build verified

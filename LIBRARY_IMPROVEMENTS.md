@@ -7,9 +7,9 @@ This branch has solid intent but is currently a mixed app+library implementation
 ## What I Found (Repo Analysis)
 
 1. Water type switching path is inconsistent across modules.
-- `client/src/lib/VisualOcean.ts` imports `./water/WaterMeshFactory`, but that module does not exist.
-- `client/src/lib/VisualOcean.ts` awaits `shaderRegistry.switchTo(...)`, but `switchTo` is synchronous and returns `void`.
-- `client/src/pages/Home.tsx` calls `updateParameter`, `updateCamera`, and `setTopDownView` on `VisualOcean`, but these methods are not present in `VisualOcean`.
+- `client/src/lib/SigmaWater.ts` imports `./water/WaterMeshFactory`, but that module does not exist.
+- `client/src/lib/SigmaWater.ts` awaits `shaderRegistry.switchTo(...)`, but `switchTo` is synchronous and returns `void`.
+- `client/src/pages/Home.tsx` calls `updateParameter`, `updateCamera`, and `setTopDownView` on `SigmaWater`, but these methods are not present in `SigmaWater`.
 
 2. Water type definitions are fragmented and out of sync.
 - `client/src/lib/types/WaterTypeSystem.ts` only exposes two water types (`gerstnerWaves`, `oceanWaves`).

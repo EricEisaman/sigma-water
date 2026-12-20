@@ -154,7 +154,7 @@ client/
 │   │   ├── ControlPanel.tsx   # Interactive parameter controls
 │   │   └── PerformanceMonitor.tsx  # Real-time stats display
 │   ├── lib/
-│   │   └── VisualOcean.ts     # Babylon.js WebGPU/WGSL ocean renderer
+│   │   └── SigmaWater.ts     # Babylon.js WebGPU/WGSL ocean renderer
 │   ├── App.tsx                # React router setup
 │   ├── main.tsx               # React entry point
 │   └── index.css              # Global styles
@@ -167,7 +167,7 @@ client/
 
 1. **Reduce Wave Frequency** for better performance on lower-end devices
 2. **Lower Camera Speed** to reduce unnecessary calculations
-3. **Adjust mesh/subdivision settings** in VisualOcean.ts if needed
+3. **Adjust mesh/subdivision settings** in SigmaWater.ts if needed
 4. **Monitor FPS** using the Performance Monitor widget
 
 ## Comparison with Three.js Water Pro

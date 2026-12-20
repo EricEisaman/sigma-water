@@ -43,6 +43,6 @@ describe('WaterTypeRegistry', () => {
   });
 
   test('parseWaterTypeId falls back safely', () => {
-    expect(parseWaterTypeId('unknown')).toBe('gerstnerWaves');
+    expect(parseWaterTypeId('unknown')).toBe('lake');
   });
 });

@@ -40,9 +40,10 @@ export function getSupportedShaderControlKeys(
     throw new Error(`${shaderId} is missing its shader definition`);
   }
 
-  const source = language === 'wgsl' ? definition.shader : definition.shader.fallback;
+  // Phase One: Lake is GLSL only, shader code is in vertex/fragment directly
+  const source = language === 'wgsl' ? definition.shader.fallback : definition.shader;
   if (!source) {
-    throw new Error(`${shaderId} is missing its GLSL fallback shader`);
+    throw new Error(`${shaderId} is missing its ${language} shader`);
   }
 
   const declared = new Set(

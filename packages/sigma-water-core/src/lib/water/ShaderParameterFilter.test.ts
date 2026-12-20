@@ -20,20 +20,21 @@ describe('ShaderParameterFilter', () => {
       cameraHeight: 55,
     };
 
-    const filteredToToon = filterParameterStateForShader(input, 'toonWater');
+    const filteredToLake = filterParameterStateForShader(input, 'lake');
 
-    expect(filteredToToon).toEqual({
+    expect(filteredToLake).toEqual({
       waveAmplitude: 1.7,
       foamIntensity: 0.9,
+      depthFadeDistance: 1.2,
       cameraHeight: 55,
     });
   });
 
   test('isParameterSupportedForShader allows generic params and blocks unsupported controls', () => {
-    expect(isParameterSupportedForShader('cameraHeight', 'toonWater')).toBe(true);
-    expect(isParameterSupportedForShader('waveAmplitude', 'toonWater')).toBe(true);
-    expect(isParameterSupportedForShader('foamIntensity', 'toonWater')).toBe(true);
-    expect(isParameterSupportedForShader('depthFadeDistance', 'toonWater')).toBe(false);
+    expect(isParameterSupportedForShader('cameraHeight', 'lake')).toBe(true);
+    expect(isParameterSupportedForShader('waveAmplitude', 'lake')).toBe(true);
+    expect(isParameterSupportedForShader('foamIntensity', 'lake')).toBe(true);
+    expect(isParameterSupportedForShader('causticIntensity', 'lake')).toBe(false);
   });
 
   test('filtering keeps only supported shader controls for each water type', () => {
@@ -66,40 +67,33 @@ describe('ShaderParameterFilter', () => {
     }
   });
 
-  test('per-language support unions back to the listed controls', () => {
+  test('per-language support (phase one GLSL only)', () => {
     for (const water of WATER_TYPES) {
-      const wgsl = getSupportedShaderControlKeys(water.id, 'wgsl');
+      // Phase One: Lake is GLSL only
       const glsl = getSupportedShaderControlKeys(water.id, 'glsl');
-
-      expect(new Set([...wgsl, ...glsl])).toEqual(new Set(water.shaderControlKeys));
-
-      for (const key of water.cpuControlKeys ?? []) {
-        expect(wgsl).toContain(key);
-        expect(glsl).toContain(key);
-      }
+      expect(new Set(glsl)).toEqual(new Set(water.shaderControlKeys));
     }
   });
 
-  test('filtering and support checks honor the selected language', () => {
+  test('filtering and support checks honor the selected language (phase one GLSL)', () => {
     for (const water of WATER_TYPES) {
-      for (const language of ['wgsl', 'glsl'] as const) {
-        const supported = getSupportedShaderControlKeys(water.id, language);
-        const input: Record<string, number> = { cameraHeight: 50 };
-        for (const key of SHADER_CONTROL_KEYS) {
-          input[key] = 1;
-        }
+      // Phase One: Lake is GLSL only
+      const supported = getSupportedShaderControlKeys(water.id, 'glsl');
+      const input: Record<string, number> = { cameraHeight: 50 };
+      for (const key of SHADER_CONTROL_KEYS) {
+        input[key] = 1;
+      }
 
-        const filtered = filterParameterStateForShader(input, water.id, language);
+      const filtered = filterParameterStateForShader(input, water.id, 'glsl');
 
-        expect(filtered.cameraHeight).toBe(50);
-        for (const key of SHADER_CONTROL_KEYS) {
-          expect(Object.prototype.hasOwnProperty.call(filtered, key)).toBe(
-            supported.includes(key)
-          );
-          expect(isParameterSupportedForShader(key, water.id, language)).toBe(
-            supported.includes(key)
-          );
-        }
+      expect(filtered.cameraHeight).toBe(50);
+      for (const key of SHADER_CONTROL_KEYS) {
+        expect(Object.prototype.hasOwnProperty.call(filtered, key)).toBe(
+          supported.includes(key)
+        );
+        expect(isParameterSupportedForShader(key, water.id, 'glsl')).toBe(
+          supported.includes(key)
+        );
       }
     }
   });

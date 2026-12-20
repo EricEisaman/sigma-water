@@ -17,6 +17,7 @@
     "verify:all": "pnpm test && pnpm check && pnpm verify:runtime-log && pnpm verify:render-markers",
     "verify:concise": "pnpm test -- --reporter=dot && pnpm check && pnpm verify:runtime-log && pnpm verify:render-markers",
     "smoke:controls": "node scripts/playwright-smoke-controls.mjs",
+    "e2e:sky-dome": "node scripts/playwright-e2e-sky-dome.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write ."

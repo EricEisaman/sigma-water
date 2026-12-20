@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WaterControls } from "@/components/WaterControls";
-import { VisualOcean, type BoatModelId, type IslandModelId, WaterType, serializeWaterType, BOAT_MODEL_OPTIONS, ISLAND_MODEL_OPTIONS } from "@sigma-water/core";
+import { SigmaWater, type BoatModelId, type IslandModelId, WaterType, serializeWaterTypeId, BOAT_MODEL_OPTIONS, ISLAND_MODEL_OPTIONS } from "@sigma-water/core";
 
 export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const oceanRef = useRef<VisualOcean | null>(null);
+  const oceanRef = useRef<SigmaWater | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -31,17 +31,18 @@ export default function Home() {
     if (!canvas) return;
 
     let disposed = false;
-    let oceanInstance: VisualOcean | null = null;
+    let oceanInstance: SigmaWater | null = null;
 
     const initializeScene = async () => {
       try {
         console.log("🎬 SIGGRAPH Ocean Renderer - Initializing...");
 
         // Create and initialize ocean
-        const ocean = new VisualOcean(canvas, {
+        const ocean = new SigmaWater(canvas, {
           assetBaseUrl: `${import.meta.env.BASE_URL}assets`,
           // React owns listener lifecycle in this integration layer.
           enableGlobalListeners: false,
+          enableSkyDome: new URLSearchParams(window.location.search).get('skydome') !== 'false',
         });
         await ocean.initialize();
 
@@ -135,7 +136,7 @@ export default function Home() {
 
   const handleShaderChange = useCallback((waterType: WaterType) => {
     if (oceanRef.current) {
-      const nextShader = serializeWaterType(waterType);
+      const nextShader = serializeWaterTypeId(waterType);
       traceControlSync('shader.dispatch', { requested: nextShader, before: oceanRef.current.getCurrentShader() });
       void oceanRef.current.switchShader(nextShader).finally(() => {
         traceControlSync('shader.applied', { requested: nextShader, after: oceanRef.current?.getCurrentShader() });

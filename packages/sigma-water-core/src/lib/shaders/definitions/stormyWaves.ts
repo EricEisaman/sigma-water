@@ -126,6 +126,8 @@ export const stormyWavesDefinition: ShaderRegistryEntry = {
     islandIntersectionFoamFieldValid: 0,
     boatIntersectionFactor: 0,
     islandIntersectionFactor: 0,
+    islandShorelineBandWidth: 0.28,
+    islandShorelineFoamGain: 1.0,
     specularIntensity: 1.1,
     skyReflectionMix: 0.72,
     normalDetailStrength: 0.28,

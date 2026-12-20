@@ -70,6 +70,12 @@ describe('shader definition contracts', () => {
         expect([...definition.babylon.uniforms].sort()).toEqual(declared);
       });
 
+      test('defaults exactly the listed uniforms', () => {
+        expect(Object.keys(definition.defaults).sort()).toEqual(
+          [...definition.babylon.uniforms].sort()
+        );
+      });
+
       test('lists exactly the samplers declared in each language', () => {
         const listed = [...(definition.babylon.samplers ?? [])].sort();
 

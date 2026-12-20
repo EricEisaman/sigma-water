@@ -117,16 +117,30 @@ export class ShaderRegistry {
     const useFallback =
       this.options.preferFallbackShader || this.options.shaderLanguage === ShaderLanguage.GLSL;
 
-    if (useFallback && !entry.shader.fallback) {
-      throw new Error(`Shader ${entry.id} is missing its GLSL fallback shader`);
+    // Phase One: GLSL-only shaders have shader code directly (no fallback property)
+    // Phase Two: Multi-language shaders have fallback as GLSL when main is WGSL
+    if (useFallback && entry.shader.fallback) {
+      // Phase Two multi-language shader: use the fallback
+      return {
+        vertex: this.resolveShaderSource(entry.shader.fallback.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fallback.fragment, entry.id, 'fragment'),
+        language: ShaderLanguage.GLSL,
+      };
+    } else if (useFallback) {
+      // Phase One GLSL-only shader: use the main shader directly
+      return {
+        vertex: this.resolveShaderSource(entry.shader.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fragment, entry.id, 'fragment'),
+        language: ShaderLanguage.GLSL,
+      };
+    } else {
+      // Using primary shader (Phase Two WGSL)
+      return {
+        vertex: this.resolveShaderSource(entry.shader.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fragment, entry.id, 'fragment'),
+        language: this.options.shaderLanguage,
+      };
     }
-
-    const fallbackShader = useFallback ? entry.shader.fallback : undefined;
-    return {
-      vertex: this.resolveShaderSource(fallbackShader?.vertex ?? entry.shader.vertex, entry.id, 'vertex'),
-      fragment: this.resolveShaderSource(fallbackShader?.fragment ?? entry.shader.fragment, entry.id, 'fragment'),
-      language: useFallback ? ShaderLanguage.GLSL : this.options.shaderLanguage,
-    };
   }
 
   /**

@@ -386,7 +386,7 @@ export class SigmaWater {
     console.log('🌊 Creating ocean mesh...');
     const cameraPos = this.camera?.position;
     this.oceanMesh = WaterMeshFactory.createWaterMesh(
-      'gerstnerWaves',
+      'lake',
       this.scene,
       cameraPos ? { x: cameraPos.x, y: cameraPos.y, z: cameraPos.z } : undefined,
       this.getWaterMeshScale()
@@ -394,7 +394,7 @@ export class SigmaWater {
 
     console.log('📦 Initializing ShaderRegistry...');
     this.shaderRegistry = new ShaderRegistry(this.scene, {
-      shaderLanguage: this.activeShaderLanguage ?? ShaderLanguage.WGSL,
+      shaderLanguage: this.activeShaderLanguage ?? ShaderLanguage.GLSL,
       preferFallbackShader: this.activeRenderer === 'webgl',
     });
     this.shaderRegistry.registerBatch(SHADER_DEFINITIONS);
@@ -405,7 +405,7 @@ export class SigmaWater {
     this.setupCollisionDebugProxies();
 
     // Apply initial shader
-    await this.switchShader('gerstnerWaves');
+    await this.switchShader('lake');
 
     // Event-driven first-frame health check to recover material loss during dev/HMR.
     this.scene.onAfterRenderObservable.addOnce(() => {

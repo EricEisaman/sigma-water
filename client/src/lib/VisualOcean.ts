@@ -225,7 +225,7 @@ export class VisualOcean {
     if (!this.scene) throw new Error('Scene not initialized');
     try {
       // Load local Kiara Dawn 1K EXR using EXRCubeTexture
-      const exrUrl = '/assets/images/citrus_orchard_road_puresky_1k.exr';
+      const exrUrl = `${import.meta.env.BASE_URL}assets/images/citrus_orchard_road_puresky_1k.exr`;
       const envTexture = new EXRCubeTexture(exrUrl, this.scene, 512);
       this.scene.environmentTexture = envTexture;
       this.scene.environmentIntensity = 1.2;
@@ -714,7 +714,7 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
   private async createBoat(): Promise<void> {
     if (!this.scene) throw new Error('Scene not initialized');
 
-    const result = await SceneLoader.ImportMeshAsync('', '/assets/models/', 'diving-boat.glb', this.scene);
+    const result = await SceneLoader.ImportMeshAsync('', `${import.meta.env.BASE_URL}assets/models/`, 'diving-boat.glb', this.scene);
     const sourceRoot = result.meshes[0];
     if (!sourceRoot) {
       throw new Error('diving-boat.glb loaded without meshes');
@@ -776,7 +776,7 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
   private async createIsland(): Promise<void> {
     if (!this.scene) throw new Error('Scene not initialized');
 
-    const result = await SceneLoader.ImportMeshAsync('', '/assets/models/', 'island.glb', this.scene);
+    const result = await SceneLoader.ImportMeshAsync('', `${import.meta.env.BASE_URL}assets/models/`, 'island.glb', this.scene);
     const sourceRoot = result.meshes[0];
     if (!sourceRoot) {
       throw new Error('island.glb loaded without meshes');

@@ -76,7 +76,7 @@ export class SigmaWater {
   private oceanMesh: Mesh | null = null;
   private skyboxMesh: Mesh | null = null;
   private shaderRegistry: ShaderRegistry | null = null;
-  private currentShaderName: WaterTypeId = 'gerstnerWaves';
+  private currentShaderName: WaterTypeId = 'lake';
   private activeShaderLanguage: ShaderLanguage | null = null;
   private activeRenderer: 'webgpu' | 'webgl' | null = null;
   private depthRenderer: DepthRenderer | null = null;
@@ -257,31 +257,8 @@ export class SigmaWater {
   }
 
   private async createBestAvailableEngine(): Promise<Engine | WebGPUEngine> {
-    // Dev flag: ?webgl=true forces WebGL even if WebGPU is available
-    const forceWebGL = new URLSearchParams(globalThis.location.search).get('webgl') === 'true';
-    if (forceWebGL) {
-      console.log('🔧 Dev flag detected: ?webgl=true - forcing WebGL engine');
-    }
-
-    const nav = globalThis.navigator as Navigator & { gpu?: unknown };
-    const hasWebGPU = !forceWebGL && !!nav?.gpu;
-
-    if (hasWebGPU) {
-      try {
-        const webgpuEngine = new WebGPUEngine(this.canvas);
-        await webgpuEngine.initAsync();
-        this.activeRenderer = 'webgpu';
-        this.activeShaderLanguage = ShaderLanguage.WGSL;
-        console.log('✅ WebGPU engine initialized');
-        return webgpuEngine;
-      } catch (error) {
-        console.warn('⚠️ WebGPU init failed, falling back to WebGL engine', error);
-      }
-    } else {
-      if (!forceWebGL) {
-        console.log('ℹ️ WebGPU unavailable, using WebGL engine fallback');
-      }
-    }
+    // Phase One: Force WebGL2/GLSL only. WebGPU/WGSL support comes in Phase Two.
+    console.log('ℹ️ Phase One: Using WebGL2 engine with GLSL shaders');
 
     const webglEngine = new Engine(this.canvas, true, {
       preserveDrawingBuffer: false,
@@ -291,7 +268,7 @@ export class SigmaWater {
     });
     this.activeRenderer = 'webgl';
     this.activeShaderLanguage = ShaderLanguage.GLSL;
-    console.log('✅ WebGL fallback engine initialized');
+    console.log('✅ WebGL2 engine initialized');
     return webglEngine;
   }
 

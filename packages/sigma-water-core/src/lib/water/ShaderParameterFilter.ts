@@ -40,14 +40,22 @@ export function getSupportedShaderControlKeys(
     throw new Error(`${shaderId} is missing its shader definition`);
   }
 
-  // Phase One: Lake is GLSL only, shader code is in vertex/fragment directly
-  const source = language === 'wgsl' ? definition.shader.fallback : definition.shader;
+  // Phase One: Lake is GLSL only. Try requested language, then fall back to GLSL if not available.
+  let source = language === 'wgsl' ? definition.shader.fallback : definition.shader;
+  let actualLanguage = language;
+
+  if (!source && language === 'wgsl') {
+    // WGSL not available; fall back to GLSL for Phase One
+    source = definition.shader;
+    actualLanguage = 'glsl';
+  }
+
   if (!source) {
-    throw new Error(`${shaderId} is missing its ${language} shader`);
+    throw new Error(`${shaderId} is missing both GLSL and WGSL shaders`);
   }
 
   const declared = new Set(
-    parseDeclaredShaderContract(language, source.vertex, source.fragment).uniforms
+    parseDeclaredShaderContract(actualLanguage, source.vertex, source.fragment).uniforms
   );
   const cpuControlKeys = new Set(water.cpuControlKeys ?? []);
   const supported = water.shaderControlKeys.filter(

@@ -20,6 +20,7 @@ vi.mock('./ShaderContext', () => {
   };
 });
 
+import { ShaderLanguage } from '@babylonjs/core';
 import { ShaderRegistry } from './ShaderRegistry';
 
 describe('ShaderRegistry source resolution', () => {
@@ -37,7 +38,7 @@ describe('ShaderRegistry source resolution', () => {
   });
 
   test('register accepts module-like shader sources with default string', () => {
-    const registry = new ShaderRegistry({} as any);
+    const registry = new ShaderRegistry({} as any, { shaderLanguage: ShaderLanguage.WGSL });
 
     expect(() =>
       registry.register({
@@ -64,7 +65,7 @@ describe('ShaderRegistry source resolution', () => {
   });
 
   test('register accepts nested default wrappers from bundler interop', () => {
-    const registry = new ShaderRegistry({} as any);
+    const registry = new ShaderRegistry({} as any, { shaderLanguage: ShaderLanguage.WGSL });
 
     expect(() =>
       registry.register({
@@ -91,7 +92,7 @@ describe('ShaderRegistry source resolution', () => {
   });
 
   test('register rejects unresolved non-string shader sources', () => {
-    const registry = new ShaderRegistry({} as any);
+    const registry = new ShaderRegistry({} as any, { shaderLanguage: ShaderLanguage.WGSL });
 
     expect(() =>
       registry.register({

@@ -56,6 +56,8 @@ export const glassyWavesDefinition: ShaderRegistryEntry = {
       'islandIntersectionFoamFieldMaxDistance',
       'boatIntersectionFoamFieldValid',
       'islandIntersectionFoamFieldValid',
+      'islandShorelineBandWidth',
+      'islandShorelineFoamGain',
       'boatIntersectionFactor',
       'islandIntersectionFactor',
       'specularIntensity',

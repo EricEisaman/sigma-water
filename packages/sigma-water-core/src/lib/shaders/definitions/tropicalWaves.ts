@@ -56,6 +56,8 @@ export const tropicalWavesDefinition: ShaderRegistryEntry = {
       'islandIntersectionFoamFieldMaxDistance',
       'boatIntersectionFoamFieldValid',
       'islandIntersectionFoamFieldValid',
+      'islandShorelineBandWidth',
+      'islandShorelineFoamGain',
       'boatIntersectionFactor',
       'islandIntersectionFactor',
       'specularIntensity',

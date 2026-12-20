@@ -63,6 +63,7 @@ export class ShaderContext {
   private setupFn?: (context: ShaderContext) => void;
   private updateFn?: (context: ShaderContext, deltaTime: number) => void;
   private cleanupFn?: () => void;
+  private readonly supportedUniforms: Set<string>;
 
   constructor(
     scene: Scene,
@@ -76,6 +77,7 @@ export class ShaderContext {
     this.setupFn = setupFn;
     this.updateFn = updateFn;
     this.cleanupFn = cleanupFn;
+    this.supportedUniforms = new Set([...config.uniforms, ...(config.samplers ?? [])]);
     
     this.state = {
       material: null,
@@ -219,6 +221,10 @@ export class ShaderContext {
    * Update shader uniforms
    */
   public setUniform(name: string, value: any): void {
+    if (!this.supportedUniforms.has(name)) {
+      return;
+    }
+
     this.state.uniforms[name] = value;
 
     if (!this.state.material) {

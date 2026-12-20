@@ -1454,6 +1454,15 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     'foamCellScale',
     'foamShredSlope',
     'foamFizzWeight',
+    'crestFoamEnabled',
+    'crestFoamThreshold',
+    'underwaterEnabled',
+    'underwaterTransitionDepth',
+    'underwaterFogDensity',
+    'underwaterHorizonMix',
+    'underwaterColorR',
+    'underwaterColorG',
+    'underwaterColorB',
     'causticIntensity',
     'skyReflectionMix',
     'normalDetailStrength',
@@ -1948,6 +1957,166 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                 </div>
                 )}
 
+                {supportsShaderControl('crestFoamEnabled') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">Crest Foam</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={crestFoamEnabled === 1 ? 'default' : 'outline'}
+                      className={crestFoamEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleCrestFoamEnabledChange(1)}
+                    >
+                      Enabled
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={crestFoamEnabled === 0 ? 'default' : 'outline'}
+                      className={crestFoamEnabled === 0 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleCrestFoamEnabledChange(0)}
+                    >
+                      Disabled
+                    </Button>
+                  </div>
+                </div>
+                )}
+
+                {supportsShaderControl('crestFoamThreshold') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Crest Foam Threshold: <span className="text-purple-400 font-bold">{crestFoamThreshold.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[crestFoamThreshold]}
+                    onValueChange={(v) => handleCrestFoamThresholdChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterEnabled') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">Underwater</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={underwaterEnabled === 1 ? 'default' : 'outline'}
+                      className={underwaterEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleUnderwaterEnabledChange(1)}
+                    >
+                      Enabled
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={underwaterEnabled === 0 ? 'default' : 'outline'}
+                      className={underwaterEnabled === 0 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleUnderwaterEnabledChange(0)}
+                    >
+                      Disabled
+                    </Button>
+                  </div>
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterTransitionDepth') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Transition Depth: <span className="text-purple-400 font-bold">{underwaterTransitionDepth.toFixed(1)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterTransitionDepth]}
+                    onValueChange={(v) => handleUnderwaterTransitionDepthChange(v)}
+                    min={0.0}
+                    max={30.0}
+                    step={0.5}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterFogDensity') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Fog Density: <span className="text-purple-400 font-bold">{underwaterFogDensity.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterFogDensity]}
+                    onValueChange={(v) => handleUnderwaterFogDensityChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterHorizonMix') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Horizon Mix: <span className="text-purple-400 font-bold">{underwaterHorizonMix.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterHorizonMix]}
+                    onValueChange={(v) => handleUnderwaterHorizonMixChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorR') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color R: <span className="text-purple-400 font-bold">{underwaterColorR.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorR]}
+                    onValueChange={(v) => handleUnderwaterColorRChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorG') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color G: <span className="text-purple-400 font-bold">{underwaterColorG.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorG]}
+                    onValueChange={(v) => handleUnderwaterColorGChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorB') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color B: <span className="text-purple-400 font-bold">{underwaterColorB.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorB]}
+                    onValueChange={(v) => handleUnderwaterColorBChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-300">Sky Preset</label>
                   <select
@@ -2361,6 +2530,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                   />
                 </div>
 
+                {supportsShaderControl('islandShorelineBandWidth') && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-300">
                     Island Shoreline Band: <span className="text-amber-400 font-bold">{islandShorelineBandWidth.toFixed(2)}</span>
@@ -2374,7 +2544,9 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                     className="w-full"
                   />
                 </div>
+                )}
 
+                {supportsShaderControl('islandShorelineFoamGain') && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-300">
                     Island Shoreline Foam Gain: <span className="text-amber-400 font-bold">{islandShorelineFoamGain.toFixed(2)}</span>
@@ -2388,6 +2560,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                     className="w-full"
                   />
                 </div>
+                )}
 
                 <div className="space-y-2 pt-1">
                   <label className="text-sm font-medium text-slate-300">Collision Source</label>

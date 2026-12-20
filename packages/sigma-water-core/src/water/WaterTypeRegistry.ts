@@ -74,7 +74,9 @@ export type ShaderControlKey =
   | 'normalDetailStrength'
   | 'normalDistanceFalloff'
   | 'depthFadeDistance'
-  | 'depthFadeExponent';
+  | 'depthFadeExponent'
+  | 'islandShorelineBandWidth'
+  | 'islandShorelineFoamGain';
 
 export const SHADER_CONTROL_KEYS: readonly ShaderControlKey[] = [
   'waveAmplitude',
@@ -124,6 +126,8 @@ export const SHADER_CONTROL_KEYS: readonly ShaderControlKey[] = [
   'normalDistanceFalloff',
   'depthFadeDistance',
   'depthFadeExponent',
+  'islandShorelineBandWidth',
+  'islandShorelineFoamGain',
 ] as const;
 
 export const GerstnerWaves: IWater = {
@@ -165,6 +169,8 @@ export const GerstnerWaves: IWater = {
     'normalDistanceFalloff',
     'depthFadeDistance',
     'depthFadeExponent',
+    'islandShorelineBandWidth',
+    'islandShorelineFoamGain',
   ],
 } as const;
 
@@ -227,6 +233,8 @@ export const ToonWater: IWater = {
     'toonLightColorG',
     'toonLightColorB',
     'specularIntensity',
+    'islandShorelineBandWidth',
+    'islandShorelineFoamGain',
   ],
 } as const;
 
@@ -269,6 +277,8 @@ export const TropicalWaves: IWater = {
     'normalDistanceFalloff',
     'depthFadeDistance',
     'depthFadeExponent',
+    'islandShorelineBandWidth',
+    'islandShorelineFoamGain',
   ],
 } as const;
 
@@ -311,6 +321,8 @@ export const StormyWaves: IWater = {
     'normalDistanceFalloff',
     'depthFadeDistance',
     'depthFadeExponent',
+    'islandShorelineBandWidth',
+    'islandShorelineFoamGain',
   ],
 } as const;
 
@@ -353,6 +365,8 @@ export const GlassyWaves: IWater = {
     'normalDistanceFalloff',
     'depthFadeDistance',
     'depthFadeExponent',
+    'islandShorelineBandWidth',
+    'islandShorelineFoamGain',
   ],
 } as const;
 

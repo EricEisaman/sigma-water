@@ -749,6 +749,7 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
 
     this.boatMeshes.forEach(m => {
       m.alwaysSelectAsActiveMesh = true;
+      m.renderingGroupId = 1;
       (m as Mesh).refreshBoundingInfo?.();
       const mat = (m as Mesh).material as any;
       if (mat) {
@@ -806,6 +807,7 @@ fn main(input : FragmentInputs) -> FragmentOutputs {
 
     this.islandMeshes.forEach(m => {
       m.alwaysSelectAsActiveMesh = true;
+      m.renderingGroupId = 1;
       (m as Mesh).refreshBoundingInfo?.();
       const mat = (m as Mesh).material as any;
       if (mat) {

@@ -1,22 +1,14 @@
-import { ShaderContext } from '../ShaderContext';
 import { ShaderRegistryEntry } from '../ShaderRegistry';
 import { lakeVertexShaderGLSL, lakeFragmentShaderGLSL } from '../glsl';
 
 /**
- * Lake Shader Definition
- * Phase One: GLSL only (WebGL2)
- * Phase Two: WGSL for WebGPU with WebGL2 fallback
- * 
- * Complete photorealistic lake rendering with refraction, reflection, 
- * spectral absorption, foam, and proper underwater optics.
- * 
- * Based on LAKE_SHADER_DESIGN_SYSTEM_SPEC sections 5-6.
- * Source: /workspaces/lake-ref (Three.js original)
+ * Phase One GLSL lake shader definition.
+ * The implementation and port notes are tracked against the binding design spec.
  */
 export const lakeDefinition: ShaderRegistryEntry = {
   id: 'lake',
   displayName: 'Lake',
-  description: 'Photorealistic lake with refraction, reflection, spectral absorption, and foam',
+  description: 'Lake profile using the shared GLSL surface and optics core',
   
   features: {
     supportsFoam: true,
@@ -32,30 +24,60 @@ export const lakeDefinition: ShaderRegistryEntry = {
   
   babylon: {
     uniforms: [
+      // Time and camera
       'time',
       'cameraPosition',
+      'clipPlanes',
+      'viewMatrix',
+      'projectionMatrix',
+      
+      // Wave parameters (atlas and displacement)
       'waveAmplitude',
       'waveFrequency',
-      'waterColorShallow',
-      'waterColorMid',
-      'waterColorDeep',
+      
       'foamColor',
-      'reflectionColor',
-      'sunDirection',
-      'fresnelBase',
-      'fresnelStrength',
-      'fresnelPower',
-      'absorptionDepth',
+      
+      // Optics - spectral absorption (from lake-optics.js)
+      'absorptionCoefficients', // vec3(0.298, 0.058, 0.044)
+      'beamLoss',               // 0.22
+      'diffuseLoss',            // 0.03
+      'refractiveIndex',        // 1.333
+      
+      // Specular and glint
       'specularIntensity',
+      'sunDirection',
+      'sunColor',
+      
+      // Foam parameters
       'foamIntensity',
       'foamWidth',
-      'depthFadeDistance',
-      'depthFadeExponent',
+      'foamEdgeDistance',
+      
+      // Underwater (Snell window)
+      'underwaterFactor',
+      'submerged',
+      'climate',
+      'sunWater',
+      
+      // Render target matrices and utilities
+      'reflectionMatrix',
+      'mirrorInverse',
+      'terrainScale',
+      'wakeRegion',
+      'sunShadowMatrix',
+      'waterColorR',
+      'waterColorG',
+      'waterColorB',
+      'waterColorA',
     ],
     samplers: [
-      'refractionTexture',
-      'reflectionTexture',
-      'depthTexture',
+      'surfaceAtlas',      // 256x256 periodic tile: normals, intensity, foam edge
+      'refractionTexture', // Scene color behind water
+      'refractionDepth',   // Perspective depth for refraction
+      'reflectionTexture', // Mirrored scene
+      'reflectionDepth',   // Mirror depth texture
+      'wakeMap',
+      'sunShadowMap',
     ],
     attributes: ['position', 'normal', 'uv'],
     uniformBuffers: ['Scene', 'Mesh'],
@@ -64,34 +86,42 @@ export const lakeDefinition: ShaderRegistryEntry = {
   defaults: {
     time: 0,
     cameraPosition: [0, 50, -100],
+    clipPlanes: [0.1, 1000],
+    viewMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    projectionMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    
     waveAmplitude: 1.2,
     waveFrequency: 0.8,
-    waterColorShallow: [0.055, 0.26, 0.38],
-    waterColorMid: [0.012, 0.11, 0.21],
-    waterColorDeep: [0.003, 0.02, 0.06],
+    
     foamColor: [0.78, 0.88, 0.95],
-    reflectionColor: [0.74, 0.86, 0.98],
-    sunDirection: [0.5, 0.8, 0.5],
-    fresnelBase: 0.02,
-    fresnelStrength: 0.74,
-    fresnelPower: 5.0,
-    absorptionDepth: 2.0,
-    specularIntensity: 1.0,
-    foamIntensity: 0.7,
-    foamWidth: 1.0,
-    depthFadeDistance: 1.15,
-    depthFadeExponent: 1.65,
-  },
-  
-  setup: (context: ShaderContext) => {
-    console.log('🌊 Setting up Lake shader (Phase One: GLSL/WebGL2)');
-  },
-  
-  update: (context: ShaderContext, deltaTime: number) => {
-    // Real-time parameter updates
-  },
-  
-  cleanup: () => {
-    console.log('🧹 Cleaning up Lake shader');
+    
+    // Spectral absorption from lake-optics.js
+    absorptionCoefficients: [0.298, 0.058, 0.044],
+    beamLoss: 0.22,
+    diffuseLoss: 0.03,
+    refractiveIndex: 1.333,
+    
+    specularIntensity: 1.3,
+    sunDirection: [0.035, 0.41, -0.94],
+    sunColor: [1, 0.94, 0.8],
+    
+    foamIntensity: 0.6,
+    foamWidth: 2.1,
+    foamEdgeDistance: 1.0,
+    
+    underwaterFactor: 0,
+    submerged: false,
+    climate: [0, 0, 1, 0],
+    sunWater: [1.371250417508884, 0.0929607691634532, 0.12620027434842274, 1],
+    
+    reflectionMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    mirrorInverse: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    terrainScale: 1,
+    wakeRegion: [0, 0, 0, 0.2],
+    sunShadowMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    waterColorR: 0.17,
+    waterColorG: 0.84,
+    waterColorB: 0.73,
+    waterColorA: 0.84,
   },
 };

@@ -1,5 +1,6 @@
 import { Mesh, MeshBuilder, Scene } from '@babylonjs/core';
 import { getWaterTypeById, type WaterMeshTypeId, type WaterTypeId } from '../../water/WaterTypeRegistry';
+import { createLakeWaterMesh } from '../lake/LakeWaterMesh';
 
 /**
  * Base contract for all water mesh configurations.
@@ -149,6 +150,9 @@ export class WaterMeshFactory {
     cameraPosition?: { x: number; y: number; z: number },
     meshScale = 1,
   ): Mesh {
+    if (waterTypeId === 'lake') {
+      return createLakeWaterMesh(scene);
+    }
     const normalizedMeshScale = clampMeshScale(meshScale);
     const { config, adaptiveTier } = resolveMeshConfigForContext(waterTypeId, cameraPosition, normalizedMeshScale);
     const mesh = MeshBuilder.CreateGround('ocean', {
@@ -176,6 +180,9 @@ export class WaterMeshFactory {
   }
 
   public static needsMeshRecreation(currentMesh: Mesh, nextWaterTypeId: WaterTypeId, meshScale = 1): boolean {
+    if (nextWaterTypeId === 'lake') {
+      return currentMesh.metadata?.waterMeshType !== 'lakeReach';
+    }
     const currentType = (currentMesh.metadata?.waterMeshType as WaterMeshTypeId | undefined) ?? 'groundStandard';
     const currentWidth = Number(currentMesh.metadata?.waterMeshWidth ?? 300);
     const currentHeight = Number(currentMesh.metadata?.waterMeshHeight ?? 300);
@@ -198,6 +205,9 @@ export class WaterMeshFactory {
     currentWaterTypeId: WaterTypeId,
     cameraPosition: { x: number; y: number; z: number }
   ): boolean {
+    if (currentWaterTypeId === 'lake') {
+      return false;
+    }
     const meshType = getWaterTypeById(currentWaterTypeId).meshType;
     if (meshType !== 'groundAdaptive') {
       return false;

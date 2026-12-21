@@ -31,6 +31,10 @@ export type WaterMeshTypeId = 'groundStandard' | 'groundDense' | 'groundAdaptive
 export type ShaderControlKey =
   | 'waveAmplitude'
   | 'waveFrequency'
+  | 'waterColorR'
+  | 'waterColorG'
+  | 'waterColorB'
+  | 'waterColorA'
   | 'rippleRadius'
   | 'rippleStrength'
   | 'rippleDamping'
@@ -82,6 +86,10 @@ export type ShaderControlKey =
 export const SHADER_CONTROL_KEYS: readonly ShaderControlKey[] = [
   'waveAmplitude',
   'waveFrequency',
+  'waterColorR',
+  'waterColorG',
+  'waterColorB',
+  'waterColorA',
   'rippleRadius',
   'rippleStrength',
   'rippleDamping',
@@ -145,11 +153,25 @@ export const Lake: IWater = {
   shaderControlKeys: [
     'waveAmplitude',
     'waveFrequency',
+    'waterColorR',
+    'waterColorG',
+    'waterColorB',
+    'waterColorA',
     'foamIntensity',
     'foamWidth',
     'specularIntensity',
-    'depthFadeDistance',
-    'depthFadeExponent',
+    'underwaterEnabled',
+    'underwaterFogDensity',
+    'underwaterColorR',
+    'underwaterColorG',
+    'underwaterColorB',
+  ],
+  cpuControlKeys: [
+    'underwaterEnabled',
+    'underwaterFogDensity',
+    'underwaterColorR',
+    'underwaterColorG',
+    'underwaterColorB',
   ],
 } as const;
 

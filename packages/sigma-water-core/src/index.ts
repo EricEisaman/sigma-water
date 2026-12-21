@@ -17,12 +17,13 @@ export {
   getSupportedShaderControlKeys,
   type ShaderContractLanguage,
 } from './lib/water/ShaderParameterFilter';
-export { SigmaWater } from './lib/SigmaWater';
+export { SigmaWater, DEFAULT_AMBIENT_LIGHT, DEFAULT_DIRECTIONAL_LIGHT } from './lib/SigmaWater';
 export { type SigmaWaterConfig } from './lib/SigmaWater';
 export { type IWaterMesh, type IWaterMeshConfig } from './lib/water/WaterMeshFactory';
 export { RippleFluxSimulation } from './lib/water/RippleFluxSimulation';
 export {
   BOAT_MODEL_OPTIONS,
+  getDefaultBoatYOffset,
   ISLAND_MODEL_OPTIONS,
   normalizeBoatModelId,
   isBoatModelId,
@@ -31,3 +32,8 @@ export {
   type IslandModelId,
   type ObjectModelOption,
 } from './models/objectModels';
+export {
+  createLakeLaunch,
+  type LakeLaunchModel,
+  type LakeLaunchOptions,
+} from './models/LakeLaunch';

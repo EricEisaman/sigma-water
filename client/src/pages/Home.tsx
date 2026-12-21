@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WaterControls } from "@/components/WaterControls";
-import { SigmaWater, type BoatModelId, type IslandModelId, WaterType, serializeWaterTypeId, BOAT_MODEL_OPTIONS, ISLAND_MODEL_OPTIONS } from "@sigma-water/core";
+import { SigmaWater, type BoatModelId, WaterType, serializeWaterTypeId, BOAT_MODEL_OPTIONS } from "@sigma-water/core";
+import { Volume2, VolumeX } from "lucide-react";
+import { toast } from "sonner";
 
 export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -12,10 +14,62 @@ export default function Home() {
     renderer: 'unknown',
     shaderLanguage: 'unknown',
   });
-  const [boatModel, setBoatModel] = useState<BoatModelId>('divingBoat');
-  const [islandModel, setIslandModel] = useState<IslandModelId>('boathouseIsland');
-  const [collisionMode, setCollisionMode] = useState(0);
+  const [boatModel, setBoatModel] = useState<BoatModelId>('lakeLaunch');
+  const [driving, setDriving] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(false);
+  const [soundBusy, setSoundBusy] = useState(false);
+  const [soundError, setSoundError] = useState<string | null>(null);
+  const driveInputs = useRef(new Set<string>());
   const traceSeqRef = useRef(0);
+
+  const syncDriveInput = useCallback(() => {
+    const keys = driveInputs.current;
+    oceanRef.current?.setBoatDriveInput(
+      Number(keys.has('forward')) - Number(keys.has('brake')),
+      Number(keys.has('right')) - Number(keys.has('left')),
+    );
+  }, []);
+
+  useEffect(() => {
+    oceanRef.current?.setBoatDriving(driving);
+    driveInputs.current.clear();
+    syncDriveInput();
+    if (!driving) return;
+    const names: Record<string, string> = {
+      KeyW: 'forward', ArrowUp: 'forward',
+      KeyS: 'brake', ArrowDown: 'brake',
+      KeyA: 'left', ArrowLeft: 'left',
+      KeyD: 'right', ArrowRight: 'right',
+    };
+    const keydown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      const name = names[event.code];
+      if (!name) return;
+      event.preventDefault();
+      driveInputs.current.add(name);
+      syncDriveInput();
+    };
+    const keyup = (event: KeyboardEvent) => {
+      const name = names[event.code];
+      if (!name) return;
+      driveInputs.current.delete(name);
+      syncDriveInput();
+    };
+    const clear = () => {
+      driveInputs.current.clear();
+      syncDriveInput();
+    };
+    window.addEventListener('keydown', keydown);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', keydown);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', clear);
+      clear();
+    };
+  }, [driving, syncDriveInput]);
 
   const traceControlSync = useCallback((event: string, payload: Record<string, unknown>) => {
     if (!import.meta.env.DEV) {
@@ -116,10 +170,17 @@ export default function Home() {
     if (oceanRef.current) {
       const before = oceanRef.current.getDebugParameterValue(key);
       traceControlSync('parameter.dispatch', { key, requested: value, before });
-      oceanRef.current.updateParameter(key, value);
+      try {
+        oceanRef.current.updateParameter(key, value);
+      } catch (err) {
+        console.error('Unable to apply setting:', err);
+        toast.error(err instanceof Error ? err.message : 'Unable to apply setting');
+        return false;
+      }
       const after = oceanRef.current.getDebugParameterValue(key);
       traceControlSync('parameter.applied', { key, requested: value, after, mismatch: after !== undefined && after !== value });
     }
+    return true;
   }, [traceControlSync]);
 
   const handleCameraChange = useCallback((x: number, y: number, z: number) => {
@@ -164,15 +225,24 @@ export default function Home() {
     setBoatModel(modelId);
   }, [traceControlSync]);
 
-  const handleIslandModelChange = useCallback((modelId: IslandModelId) => {
-    if (oceanRef.current) {
-      traceControlSync('islandModel.dispatch', { requested: modelId, before: oceanRef.current.getCurrentIslandModel() });
-      void oceanRef.current.setIslandModel(modelId).finally(() => {
-        traceControlSync('islandModel.applied', { requested: modelId, after: oceanRef.current?.getCurrentIslandModel() });
-      });
+  const toggleSound = useCallback(async () => {
+    const ocean = oceanRef.current;
+    if (!ocean || soundBusy) return;
+    setSoundBusy(true);
+    setSoundError(null);
+    try {
+      await ocean.setSoundEnabled(!soundEnabled);
+      if (oceanRef.current === ocean) setSoundEnabled(!soundEnabled);
+    } catch (err) {
+      console.error("Lake audio failed:", err);
+      if (oceanRef.current === ocean) {
+        setSoundEnabled(false);
+        setSoundError(err instanceof Error ? err.message : "Unable to play lake sounds");
+      }
+    } finally {
+      if (oceanRef.current === ocean) setSoundBusy(false);
     }
-    setIslandModel(modelId);
-  }, [traceControlSync]);
+  }, [soundBusy, soundEnabled]);
 
   return (
     <div className="w-full h-screen bg-gradient-to-b from-sky-200 via-sky-300 to-blue-400 overflow-hidden flex flex-col relative">
@@ -207,8 +277,8 @@ export default function Home() {
                 <div className="absolute inset-2 rounded-full border-2 border-transparent border-r-blue-400 animate-spin" style={{ animationDirection: 'reverse', animationDuration: '1.5s' }}></div>
               </div>
             </div>
-            <p className="text-xl font-bold text-gray-800 mb-2">🌊 Ocean Renderer</p>
-            <p className="text-sm text-gray-600 mb-4">Initializing renderer (WebGPU preferred, WebGL fallback enabled)...</p>
+            <p className="text-xl font-bold text-gray-800 mb-2">SIGMA WATER</p>
+            <p className="text-sm text-gray-600 mb-4">Initializing WebGL2 renderer...</p>
             <div className="w-48 h-1 bg-gray-200 rounded-full overflow-hidden">
               <div className="h-full bg-gradient-to-r from-blue-400 to-cyan-400 animate-pulse"></div>
             </div>
@@ -222,28 +292,14 @@ export default function Home() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
             🌊 Sigma Water
           </h1>
-          <p className="text-sm text-gray-600 mt-1 font-medium">SIGGRAPH-Grade Ocean Renderer</p>
-        </div>
-      )}
-
-      {/* Performance stats (optional) */}
-      {initialized && !error && (
-        <div className="absolute top-4 right-4 bg-black/60 backdrop-blur-md text-white p-3 rounded-lg z-40 font-mono text-xs border border-white/10">
-          <p className="text-green-400">
-            {rendererInfo.renderer === 'webgpu'
-              ? '✓ WebGPU Active'
-              : rendererInfo.renderer === 'webgl'
-                ? '✓ WebGL Fallback Active'
-                : '• Renderer Initializing'}
-          </p>
-          <p className="text-cyan-400">
-            {rendererInfo.shaderLanguage === 'wgsl'
-              ? '✓ WGSL Shaders'
-              : rendererInfo.shaderLanguage === 'glsl'
-                ? '✓ GLSL Fallback Shaders'
-                : '• Shader Pipeline Initializing'}
-          </p>
-          <p className="text-yellow-400">✓ 512×512 Grid</p>
+          <p className="text-sm text-gray-600 mt-1 font-medium">FINE WATER FOR SIGMAS</p>
+          <button type="button" onClick={toggleSound} disabled={soundBusy}
+            aria-label={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
+            aria-pressed={soundEnabled} title={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
+            className="mt-3 rounded bg-blue-600 p-2 text-white disabled:opacity-50">
+            {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
+          </button>
+          {soundError && <p role="alert" className="mt-2 text-sm text-red-700">{soundError}</p>}
         </div>
       )}
 
@@ -256,8 +312,7 @@ export default function Home() {
           onShaderChange={handleShaderChange}
           onSkyPresetChange={handleSkyPresetChange}
           onBoatModelChange={handleBoatModelChange}
-          onIslandModelChange={handleIslandModelChange}
-          onCollisionModeChange={setCollisionMode}
+          renderer={rendererInfo.renderer}
           shaderLanguage={rendererInfo.shaderLanguage}
         />
       )}
@@ -266,8 +321,34 @@ export default function Home() {
       {initialized && !error && (
         <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-md text-white p-3 rounded-lg z-40 text-xs border border-white/10 font-mono space-y-1">
           <p className="text-amber-400">⚓ {BOAT_MODEL_OPTIONS.find(o => o.id === boatModel)?.label ?? boatModel}</p>
-          <p className="text-emerald-400">🏝 {ISLAND_MODEL_OPTIONS.find(o => o.id === islandModel)?.label ?? islandModel}</p>
-          <p className="text-slate-300">🔵 {collisionMode === 0 ? 'GLB Geometry' : 'Physics Proxies'}</p>
+          <button type="button" className="rounded bg-blue-600 px-3 py-2 font-semibold text-white"
+            onClick={() => setDriving(value => !value)}>
+            {driving ? 'Exit boat driving' : 'Drive boat'}
+          </button>
+          {driving && (
+            <>
+              <p>{boatModel === 'lakeKayak' ? 'W / ↑ paddle · S / ↓ stop' : 'W / ↑ accelerate · S / ↓ brake'} · A D / ← → steer</p>
+              <p>Scroll to zoom</p>
+              <div className="flex gap-2">
+                {([
+                  ['left', 'Steer left'], ['forward', boatModel === 'lakeKayak' ? 'Paddle' : 'Accelerate'],
+                  ['brake', boatModel === 'lakeKayak' ? 'Stop paddling' : 'Brake'], ['right', 'Steer right'],
+                ] as const).map(([name, label]) => (
+                  <button key={name} type="button" aria-label={label}
+                    className="rounded bg-slate-700 px-3 py-2 touch-none"
+                    onPointerDown={(event) => {
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      driveInputs.current.add(name);
+                      syncDriveInput();
+                    }}
+                    onPointerUp={() => { driveInputs.current.delete(name); syncDriveInput(); }}
+                    onPointerCancel={() => { driveInputs.current.delete(name); syncDriveInput(); }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
     </div>

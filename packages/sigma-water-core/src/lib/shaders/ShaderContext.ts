@@ -8,7 +8,7 @@
  * - Lifecycle management (setup, update, cleanup)
  */
 
-import { BaseTexture, Scene, Mesh, ShaderMaterial, Material, ShaderLanguage } from '@babylonjs/core';
+import { BaseTexture, Matrix, Scene, Mesh, ShaderMaterial, Material, ShaderLanguage } from '@babylonjs/core';
 
 export interface ShaderContextConfig {
   /** Unique shader identifier */
@@ -130,12 +130,12 @@ export class ShaderContext {
         uniformBuffers: this.config.shaderLanguage === ShaderLanguage.WGSL
           ? (this.config.uniformBuffers || ['Scene', 'Mesh'])
           : [],
-        needAlphaBlending: false,
+        needAlphaBlending: this.config.id === 'lake',
         shaderLanguage: this.config.shaderLanguage,
       }
     );
 
-    material.transparencyMode = Material.MATERIAL_OPAQUE;
+    material.transparencyMode = this.config.id === 'lake' ? Material.MATERIAL_ALPHABLEND : Material.MATERIAL_OPAQUE;
     material.alpha = 1.0;
     material.backFaceCulling = false;
     material.wireframe = false;
@@ -235,10 +235,16 @@ export class ShaderContext {
       // Apply to material based on type
       if (typeof value === 'number') {
         this.state.material.setFloat(name, value);
+      } else if (typeof value === 'boolean') {
+        this.state.material.setInt(name, value ? 1 : 0);
       } else if (value instanceof BaseTexture) {
         this.state.material.setTexture(name, value);
+      } else if (value instanceof Matrix) {
+        this.state.material.setMatrix(name, value);
       } else if (value instanceof Array) {
-        if (value.length === 2) {
+        if (value.length === 16) {
+          this.state.material.setMatrix(name, Matrix.FromArray(value));
+        } else if (value.length === 2) {
           this.state.material.setVector2(name, { x: value[0], y: value[1] });
         } else if (value.length === 3) {
           this.state.material.setVector3(name, { x: value[0], y: value[1], z: value[2] });

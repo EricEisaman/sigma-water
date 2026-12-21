@@ -1,5 +1,5 @@
 import { WaterControls } from "@/components/WaterControls";
-import { type WaterType, type BoatModelId, type IslandModelId } from "@sigma-water/core";
+import { type WaterType, type BoatModelId } from "@sigma-water/core";
 
 export default function ControlsSmoke() {
   const handleParameterChange = (_key: string, _value: number) => {};
@@ -7,8 +7,6 @@ export default function ControlsSmoke() {
   const handleTopDownView = () => {};
   const handleShaderChange = (_waterType: WaterType) => {};
   const handleBoatModelChange = (_modelId: BoatModelId) => {};
-  const handleIslandModelChange = (_modelId: IslandModelId) => {};
-  const handleCollisionModeChange = (_mode: number) => {};
 
   return (
     <div className="w-full h-screen bg-gradient-to-b from-slate-900 to-slate-800">
@@ -18,8 +16,8 @@ export default function ControlsSmoke() {
         onTopDownView={handleTopDownView}
         onShaderChange={handleShaderChange}
         onBoatModelChange={handleBoatModelChange}
-        onIslandModelChange={handleIslandModelChange}
-        onCollisionModeChange={handleCollisionModeChange}
+        renderer="webgl"
+        shaderLanguage="glsl"
       />
     </div>
   );

@@ -9643,3 +9643,44 @@ substitution in section 13, never a silent simplification.
 - Extraction debts remain aquatic bedSampler, drop batch
   shader, splash audio, landscape soil-face shader,
   hydro worker packet and psi conveyance.
+
+## 13) Named Babylon boat substitutions
+
+The procedural `createLakeLaunch` model is sourced from
+`/workspaces/lake-ref/src/launch.js` and exported from
+`@sigma-water/core`. SigmaWater parents the factory root directly
+to its scene; actual child-mesh bounds drive flotation sampling,
+collision uniforms, and intersection-foam fields. The local axes
+and full length are preserved: +z points to the bow and the hull is
+4.1 m long.
+
+- **Station-mesh hull for `Surface` hull/deck generation:** Babylon
+  vertex grids reproduce the reference's station profile, chines,
+  sheer, cockpit opening, and stern warp. The grids use fixed
+  tessellation; the source's custom surface batching and per-vertex
+  finish/grain encoding are not carried over.
+- **StandardMaterial wood for `varnish`:** cedar, mahogany, walnut,
+  navy bottom, and ivory boot stripe are material/color regions.
+  Procedural wood grain, plank caulking and seams, custom wet-band
+  lighting, Fresnel environment response, and hull/skipper shadowing
+  are omitted.
+- **Alpha-tinted windshield for the source reflective glass:** the
+  curved screen, frame, uprights, and wiper are modeled, but the
+  lake-scene reflection/glare, water droplet detail, and reference
+  shader response are omitted.
+- **Primitive cockpit and brightwork for source detailed fittings:**
+  floor, bench, dashboard, gauge faces, vents, exhausts, cleats,
+  hatch hardware, navigation lights, helm, shaft, propeller, and
+  rudder are represented. Fine machined/engraved detail, full
+  instrument behavior, and the source's custom three-blade foil
+  geometry are simplified.
+- **Stylized seated skipper for the source sculpted skipper:** seat
+  pose, clothing colors, cap, glasses, arms/hands, and shoes remain
+  recognizable, but the detailed anatomy, tailored folds, wristwatch,
+  facial features, and articulated steering pose are not ported.
+- **Reduced `buildLaunch` world bindings:** SigmaWater applies
+  buoyancy/pitch/roll and RippleFlux drift to the factory root, and
+  updates collision and intersection-foam inputs from its child-mesh
+  bounds. The source's water-aware material reflections, wake lighting,
+  sun/shadow maps, landscape materials, dynamic helm/skipper pose, and
+  instrument updates remain unported.

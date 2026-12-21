@@ -1,0 +1,58 @@
+import { Color3, Effect, FreeCamera, Matrix, PostProcess, RenderTargetTexture, Texture } from '@babylonjs/core';
+import fragmentShader from './volumetricFog.fragment.glsl?raw';
+
+export interface VolumetricFogSettings {
+  enabled: boolean;
+  density: number;
+  noiseSeed: number;
+  noiseIntensity: number;
+  color: Color3;
+}
+
+export class VolumetricFog {
+  private readonly postProcess: PostProcess;
+  private readonly inverseView = Matrix.Identity();
+  private time = 0;
+  private settings: VolumetricFogSettings = {
+    enabled: false, density: 0.02, noiseSeed: 1, noiseIntensity: 0.65,
+    color: new Color3(0.6706, 0.749, 0.8549),
+  };
+
+  constructor(private readonly camera: FreeCamera, depth: RenderTargetTexture, private readonly height: number) {
+    Effect.ShadersStore.lakeVolumetricFogFragmentShader = fragmentShader;
+    this.postProcess = new PostProcess(
+      'lakeVolumetricFog', 'lakeVolumetricFog',
+      ['clipPlanes', 'projectionScale', 'inverseView', 'cameraPosition', 'fogColor',
+        'fogDensity', 'noiseSeed', 'noiseIntensity', 'fogEnabled', 'fogHeight', 'fogTime'],
+      ['sceneDepth'], 1, camera, Texture.BILINEAR_SAMPLINGMODE,
+    );
+    this.postProcess.onApply = effect => {
+      const projection = camera.getProjectionMatrix().m;
+      camera.getViewMatrix().invertToRef(this.inverseView);
+      effect.setTexture('sceneDepth', depth);
+      effect.setFloat2('clipPlanes', camera.minZ, camera.maxZ);
+      effect.setFloat2('projectionScale', projection[0], projection[5]);
+      effect.setMatrix('inverseView', this.inverseView);
+      effect.setVector3('cameraPosition', camera.globalPosition);
+      effect.setColor3('fogColor', this.settings.color);
+      effect.setFloat('fogDensity', this.settings.density);
+      effect.setFloat('noiseSeed', this.settings.noiseSeed);
+      effect.setFloat('noiseIntensity', this.settings.noiseIntensity);
+      effect.setFloat('fogEnabled', this.settings.enabled ? 1 : 0);
+      effect.setFloat('fogHeight', this.height);
+      effect.setFloat('fogTime', this.time);
+    };
+  }
+
+  update(settings: VolumetricFogSettings): void {
+    this.settings = settings;
+  }
+
+  setTime(time: number): void {
+    this.time = time;
+  }
+
+  dispose(): void {
+    this.postProcess.dispose(this.camera);
+  }
+}

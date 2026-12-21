@@ -9,14 +9,15 @@ import {
   Scene,
   FreeCamera,
   DirectionalLight,
+  HemisphericLight,
   ShadowGenerator,
-  SceneLoader,
   Mesh,
   AbstractMesh,
   TransformNode,
+  Matrix,
+  Plane,
   Quaternion,
-  MeshBuilder,
-  StandardMaterial,
+  RenderTargetTexture,
   Vector3,
   Color3,
   Color4,
@@ -28,10 +29,13 @@ import {
   RawTexture,
   Texture,
   ShaderLanguage,
+  ShaderMaterial,
+  SSAO2RenderingPipeline,
 } from '@babylonjs/core';
-import '@babylonjs/loaders';
 import { parseWaterTypeId, type WaterTypeId } from '../water/WaterTypeRegistry';
-import { normalizeBoatModelId, isIslandModelId, type BoatModelId, type IslandModelId } from '../models/objectModels';
+import { getDefaultBoatYOffset, normalizeBoatModelId, type BoatModelId } from '../models/objectModels';
+import { createLakeLaunch, type LakeLaunchModel } from '../models/LakeLaunch';
+import { createLakeKayak } from '../models/LakeKayak';
 import { ShaderRegistry } from './shaders/ShaderRegistry';
 import { SHADER_DEFINITIONS } from './shaders/definitions';
 import { filterParameterStateForShader, isParameterSupportedForShader, type ShaderContractLanguage } from './water/ShaderParameterFilter';
@@ -39,6 +43,17 @@ import { RippleFluxSimulation } from './water/RippleFluxSimulation';
 import { WaterMeshFactory } from './water/WaterMeshFactory';
 import { boostedCameraSpeed, topDownCameraPosition } from './camera';
 import { buildIntersectionFoamField } from './water/IntersectionFoamField';
+import { buildLakeSurfaceAtlasData, createLakeSurfaceAtlas, sampleLakeDisplacement } from './water/LakeSurfaceAtlas';
+import { level } from './lake/LakeWorld';
+import { createLakeTerrain, createTerrainSampler } from './lake/LakeTerrain';
+import { createLakeForest } from './lake/LakeForest';
+import { createLakeMountains } from './lake/LakeMountains';
+import { LakeBoatDrive } from './lake/LakeBoatDrive';
+import { LakeWake } from './lake/LakeWake';
+import { sampleLakeWaterMeshHeight } from './lake/LakeWaterMesh';
+import { UnderwaterPostProcess } from './lake/UnderwaterPostProcess';
+import { LakeAudio } from './lake/LakeAudio';
+import { VolumetricFog } from './lake/VolumetricFog';
 
 export interface SigmaWaterConfig {
   assetBaseUrl?: string;
@@ -48,24 +63,13 @@ export interface SigmaWaterConfig {
   enableSkyDome?: boolean;
 }
 
-const BOAT_MODEL_FILES: Record<BoatModelId, string> = {
-  divingBoat: 'diving-boat.glb',
-  zodiacBoat: 'zodiac-boat.glb',
-};
-
-const ISLAND_MODEL_FILES: Record<IslandModelId, string> = {
-  boathouseIsland: 'island.glb',
-  lighthouseIsland: 'lighthouse-island.glb',
-};
-
 const BOAT_INSTANCE_NUMBER = 1;
-const ISLAND_INSTANCE_NUMBER = 1;
 const BOAT_TOP_LEVEL_NAME = `boat_${BOAT_INSTANCE_NUMBER}`;
-const ISLAND_TOP_LEVEL_NAME = `island_${ISLAND_INSTANCE_NUMBER}`;
-const DEFAULT_BOAT_X = -12;
-const DEFAULT_BOAT_Z = -24;
-const DEFAULT_ISLAND_X = 22;
-const DEFAULT_ISLAND_Z = 10;
+const DEFAULT_BOAT_X = 11.2;
+const DEFAULT_BOAT_Z = 168.2;
+const LAKE_LEVEL = level(DEFAULT_BOAT_Z);
+export const DEFAULT_AMBIENT_LIGHT = 0.85;
+export const DEFAULT_DIRECTIONAL_LIGHT = 4.4;
 
 export class SigmaWater {
   private canvas: HTMLCanvasElement;
@@ -73,7 +77,17 @@ export class SigmaWater {
   private engine: Engine | WebGPUEngine | null = null;
   private scene: Scene | null = null;
   private camera: FreeCamera | null = null;
+  private reflectionCamera: FreeCamera | null = null;
   private oceanMesh: Mesh | null = null;
+  private lakeReflectionTarget: RenderTargetTexture | null = null;
+  private lakeRefractionTarget: RenderTargetTexture | null = null;
+  private lakeReflectionDepthRenderer: DepthRenderer | null = null;
+  private lakeSurfaceAtlas: RawTexture | null = null;
+  private lakeSurfaceAtlasData: Uint8Array | null = null;
+  private shadowGenerator: ShadowGenerator | null = null;
+  private ambientLight: HemisphericLight | null = null;
+  private directionalLight: DirectionalLight | null = null;
+  private readonly shadowBoundMaterials = new WeakSet<ShaderMaterial>();
   private skyboxMesh: Mesh | null = null;
   private shaderRegistry: ShaderRegistry | null = null;
   private currentShaderName: WaterTypeId = 'lake';
@@ -86,48 +100,35 @@ export class SigmaWater {
   private elapsedTime = 0;
   private hasLoggedFirstFrame = false;
   private boatRoot: TransformNode | null = null;
-  private islandRoot: TransformNode | null = null;
+  private boatModel: LakeLaunchModel | null = null;
   private boatMeshes: AbstractMesh[] = [];
-  private islandMeshes: AbstractMesh[] = [];
-  private boatModelNodes: Array<AbstractMesh | TransformNode> = [];
-  private islandModelNodes: Array<AbstractMesh | TransformNode> = [];
-  private boatCollisionSphere: Mesh | null = null;
-  private islandCollisionSphere: Mesh | null = null;
-  private boatModelId: BoatModelId = 'divingBoat';
-  private islandModelId: IslandModelId = 'boathouseIsland';
-  private boatModelLoading = false;
-  private pendingBoatModel: BoatModelId | null = null;
-  private islandModelLoading = false;
-  private pendingIslandModel: IslandModelId | null = null;
-  private boatCollisionCenter = new Vector3(-12, 0.4, -24);
-  private islandCollisionCenter = new Vector3(22, 0, 10);
+  private boatModelId: BoatModelId = 'lakeLaunch';
+  private boatCollisionCenter = new Vector3(DEFAULT_BOAT_X, LAKE_LEVEL, DEFAULT_BOAT_Z);
   private boatCollisionRadius = 2.2;
-  private islandCollisionRadius = 4.0;
   private boatIntersectionFactor = 0;
-  private islandIntersectionFactor = 0;
   private boatIntersectionFoamTexture: RawTexture | null = null;
-  private islandIntersectionFoamTexture: RawTexture | null = null;
   private boatIntersectionFoamFieldBounds: [number, number, number, number] = [-16, -28, 8, 8];
-  private islandIntersectionFoamFieldBounds: [number, number, number, number] = [16, 4, 12, 12];
   private boatIntersectionFoamFieldBoundsBase: [number, number, number, number] = [-16, -28, 8, 8];
-  private islandIntersectionFoamFieldBoundsBase: [number, number, number, number] = [16, 4, 12, 12];
   private boatIntersectionFoamFieldBakeCenterXZ: [number, number] = [-12, -24];
-  private islandIntersectionFoamFieldBakeCenterXZ: [number, number] = [22, 10];
   private boatIntersectionFoamFieldMaxDistance = 6;
-  private islandIntersectionFoamFieldMaxDistance = 8;
   private boatIntersectionFoamFieldValid = 0;
-  private islandIntersectionFoamFieldValid = 0;
   private boatIntersectionFoamFieldCacheKey: string | null = null;
-  private islandIntersectionFoamFieldCacheKey: string | null = null;
   private underwaterFactor = 0;
+  private underwaterPostProcess: UnderwaterPostProcess | null = null;
+  private lakeAudio: LakeAudio | null = null;
+  private ssaoPipeline: SSAO2RenderingPipeline | null = null;
+  private volumetricFog: VolumetricFog | null = null;
   private boatVerticalVelocity = 0;
   private boatRippleVelocity = new Vector3(0, 0, 0);
   private boatHeadingYaw = 0;
   private boatHeadingYawInitialized = false;
+  private readonly boatDrive = new LakeBoatDrive();
+  private lakeWake: LakeWake | null = null;
+  private boatDriving = false;
+  private boatDriveThrottle = 0;
+  private boatDriveSteering = 0;
   private rippleFluxSimulation: RippleFluxSimulation | null = null;
   private ripplePointerActive = false;
-  private showProxySpheres = false;
-  private collisionMode = 0;
   private readonly defaultRippleFluxFieldSize = 120;
   private readonly baseCameraSpeed = 0.5;
   private readonly speedBoostMultiplier = 4;
@@ -136,6 +137,7 @@ export class SigmaWater {
   private isMoveDownActive = false;
   private readonly handleResize = (): void => {
     this.engine?.resize();
+    this.resizeLakeRenderTargets();
   };
   private readonly handleCanvasPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0) {
@@ -152,6 +154,16 @@ export class SigmaWater {
   };
   private readonly handleCanvasPointerUp = (): void => {
     this.ripplePointerActive = false;
+  };
+  private readonly handleCanvasWheel = (event: WheelEvent): void => {
+    if (!this.boatDriving || !this.camera || !this.boatRoot || event.ctrlKey) return;
+    const offset = this.camera.position.subtract(this.boatRoot.position);
+    const distance = offset.length();
+    if (distance < 0.0001) return;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.canvas.clientHeight : 1);
+    const nextDistance = Math.max(2, Math.min(300, distance * Math.exp(Math.max(-400, Math.min(400, delta)) * 0.0015)));
+    this.camera.position.copyFrom(this.boatRoot.position.add(offset.scale(nextDistance / distance)));
+    event.preventDefault();
   };
   private applySpeedBoostState(active: boolean): void {
     this.isSpeedBoostActive = active;
@@ -222,11 +234,23 @@ export class SigmaWater {
     this.engine = await this.createBestAvailableEngine();
     
     this.scene = new Scene(this.engine);
-    this.scene.clearColor = new Color4(0.1, 0.3, 0.5, 1.0);
+    this.scene.clearColor = new Color4(0.7686, 0.8549, 0.9176, 1.0);
+    this.scene.fogMode = Scene.FOGMODE_EXP2;
+    this.scene.fogColor = new Color3(0.6706, 0.749, 0.8549);
+    this.scene.fogDensity = 0.00388;
     
     await this.setupCamera();
     await this.setupLighting();
     await this.setupEnvironment();
+    const terrain = createLakeTerrain(
+      this.scene,
+      `${this.config.assetBaseUrl}/lake-terrain/dry_river_pebbles_diff.webp`,
+      `${this.config.assetBaseUrl}/lake-terrain/gravelly_sand_diff.webp`
+    );
+    createLakeMountains(this.scene, `${this.config.assetBaseUrl}/lake-terrain/rock_boulder_dry_diff.webp`);
+    if (!this.shadowGenerator) throw new Error('Lake shadow generator was not initialized');
+    createLakeForest(this.scene, createTerrainSampler(terrain),
+      `${this.config.assetBaseUrl}/lake-terrain/forest.webp`, this.shadowGenerator);
     await this.createOceanMesh();
     await this.setupSceneObjects();
     
@@ -252,6 +276,7 @@ export class SigmaWater {
 
     this.canvas.addEventListener('pointerdown', this.handleCanvasPointerDown);
     this.canvas.addEventListener('pointermove', this.handleCanvasPointerMove);
+    this.canvas.addEventListener('wheel', this.handleCanvasWheel, { passive: false });
     window.addEventListener('pointerup', this.handleCanvasPointerUp);
     window.addEventListener('pointercancel', this.handleCanvasPointerUp);
   }
@@ -262,10 +287,14 @@ export class SigmaWater {
 
     const webglEngine = new Engine(this.canvas, true, {
       preserveDrawingBuffer: false,
-      stencil: true,
-      antialias: true,
+      stencil: false,
+      antialias: false,
       disableWebGL2Support: false,
     });
+    if (webglEngine.webGLVersion !== 2) {
+      webglEngine.dispose();
+      throw new Error('Sigma Water Phase One requires a WebGL2-capable browser');
+    }
     this.activeRenderer = 'webgl';
     this.activeShaderLanguage = ShaderLanguage.GLSL;
     console.log('✅ WebGL2 engine initialized');
@@ -275,10 +304,15 @@ export class SigmaWater {
   private async setupCamera(): Promise<void> {
     if (!this.scene) throw new Error('Scene not initialized');
     
-    this.camera = new FreeCamera('camera', new Vector3(0, 50, -100), this.scene);
-    this.camera.setTarget(Vector3.Zero());
+    this.camera = new FreeCamera('camera', new Vector3(
+      DEFAULT_BOAT_X + Math.cos(225 * Math.PI / 180) * 12,
+      -1,
+      DEFAULT_BOAT_Z + Math.sin(225 * Math.PI / 180) * 12,
+    ), this.scene);
+    this.camera.setTarget(new Vector3(DEFAULT_BOAT_X, LAKE_LEVEL, DEFAULT_BOAT_Z));
+    this.camera.fov = 54 * Math.PI / 180;
     this.camera.minZ = 0.1;
-    this.camera.maxZ = 20000;
+    this.camera.maxZ = 1400;
     this.scene.activeCamera = this.camera;
     this.camera.attachControl(this.canvas, true);
     this.camera.speed = this.baseCameraSpeed;
@@ -300,13 +334,38 @@ export class SigmaWater {
   private async setupLighting(): Promise<void> {
     if (!this.scene) throw new Error('Scene not initialized');
     
-    const light = new DirectionalLight('sunLight', new Vector3(0.5, 1, 0.5), this.scene);
-    light.intensity = 1.5;
+    const light = new DirectionalLight(
+      'sunLight',
+      new Vector3(-0.035, -0.41, 0.94).normalize(),
+      this.scene
+    );
+    light.diffuse = new Color3(1, 0.9373, 0.8039);
+    light.intensity = DEFAULT_DIRECTIONAL_LIGHT;
+    this.directionalLight = light;
     light.range = 5000;
+
+    const hemisphere = new HemisphericLight('lakeSkyFill', Vector3.Up(), this.scene);
+    hemisphere.diffuse = new Color3(0.7608, 0.8392, 0.9294);
+    hemisphere.groundColor = new Color3(0.7216, 0.651, 0.5373);
+    hemisphere.intensity = DEFAULT_AMBIENT_LIGHT;
+    this.ambientLight = hemisphere;
     
-    const shadowGen = new ShadowGenerator(2048, light);
-    shadowGen.useBlurExponentialShadowMap = true;
-    shadowGen.blurKernel = 32;
+    light.shadowFrustumSize = 152;
+    light.shadowMinZ = 8;
+    light.shadowMaxZ = 310;
+    this.shadowGenerator = new ShadowGenerator(2048, light);
+    this.shadowGenerator.usePercentageCloserFiltering = true;
+    this.shadowGenerator.filteringQuality = ShadowGenerator.QUALITY_HIGH;
+    this.shadowGenerator.bias = 0.00016;
+    this.shadowGenerator.normalBias = 0.095;
+    this.shadowGenerator.setDarkness(0.12);
+    let shadowZ = Infinity;
+    this.scene.onBeforeRenderObservable.add(() => {
+      const z = this.camera?.position.z;
+      if (z === undefined || Math.abs(z - shadowZ) <= 40) return;
+      shadowZ = Math.max(-160, Math.min(265, Math.round(z / 45) * 45 - 10));
+      light.position.set(0, 2, shadowZ).subtractInPlace(light.direction.scale(160));
+    });
   }
 
   private async setupEnvironment(): Promise<void> {
@@ -358,6 +417,7 @@ export class SigmaWater {
 
   private async applyEnvironmentMap(environmentMapPath: string): Promise<void> {
     if (!this.scene) throw new Error('Scene not initialized');
+    if (this.scene.environmentTexture && this.config.environmentMapPath === environmentMapPath) return;
 
     try {
       const previousTexture = this.scene.environmentTexture;
@@ -400,17 +460,200 @@ export class SigmaWater {
     this.shaderRegistry.registerBatch(SHADER_DEFINITIONS);
     console.log('✅ ShaderRegistry initialized with all shader definitions');
 
+    this.createLakeRenderTargets();
+    if (!this.camera || !this.depthRenderer) throw new Error('Underwater post-process requires a camera and depth renderer');
+    this.volumetricFog = new VolumetricFog(this.camera, this.depthRenderer.getDepthMap(), LAKE_LEVEL + 2);
+    this.underwaterPostProcess = new UnderwaterPostProcess(this.camera, this.depthRenderer.getDepthMap());
+    this.lakeSurfaceAtlasData = buildLakeSurfaceAtlasData();
+    this.lakeSurfaceAtlas = createLakeSurfaceAtlas(this.scene, this.lakeSurfaceAtlasData);
+    this.lakeWake = new LakeWake(this.scene);
     this.ensureIntersectionFoamFieldTextures();
-
-    this.setupCollisionDebugProxies();
 
     // Apply initial shader
     await this.switchShader('lake');
+    this.bindLakeRenderResources();
 
     // Event-driven first-frame health check to recover material loss during dev/HMR.
     this.scene.onAfterRenderObservable.addOnce(() => {
       this.verifyRenderStateAndRecover();
     });
+  }
+
+  private createLakeRenderTargets(): void {
+    if (!this.scene || !this.camera) {
+      throw new Error('Scene and camera must be initialized before lake render targets');
+    }
+
+    const width = Math.max(1, this.engine?.getRenderWidth() ?? this.canvas.width);
+    const height = Math.max(1, this.engine?.getRenderHeight() ?? this.canvas.height);
+    const withoutWater = (mesh: AbstractMesh): boolean => mesh !== this.oceanMesh;
+
+    this.lakeRefractionTarget = new RenderTargetTexture(
+      'lakeRefractionColor',
+      { width, height },
+      this.scene,
+      false,
+      true,
+      Constants.TEXTURETYPE_UNSIGNED_BYTE,
+      false,
+      Texture.BILINEAR_SAMPLINGMODE,
+      true
+    );
+    this.lakeRefractionTarget.renderListPredicate = withoutWater;
+    this.lakeRefractionTarget.activeCamera = this.camera;
+
+    this.lakeReflectionTarget = new RenderTargetTexture(
+      'lakeReflectionColor',
+      { width: 768, height: 512 },
+      this.scene,
+      true,
+      true,
+      Constants.TEXTURETYPE_UNSIGNED_BYTE,
+      false,
+      Texture.TRILINEAR_SAMPLINGMODE,
+      true
+    );
+    this.lakeReflectionTarget.renderListPredicate = withoutWater;
+
+    this.reflectionCamera = new FreeCamera(
+      'lakeReflectionCamera',
+      new Vector3(0, -50, 0),
+      this.scene
+    );
+    this.reflectionCamera.minZ = this.camera.minZ;
+    this.reflectionCamera.maxZ = this.camera.maxZ;
+    this.lakeReflectionTarget.activeCamera = this.reflectionCamera;
+
+    this.depthRenderer = new DepthRenderer(
+      this.scene,
+      Constants.TEXTURETYPE_FLOAT,
+      this.camera,
+      true,
+      Texture.NEAREST_SAMPLINGMODE,
+      false,
+      'lakeRefractionDepth'
+    );
+    this.depthRenderer.getDepthMap().renderListPredicate = withoutWater;
+
+    this.lakeReflectionDepthRenderer = new DepthRenderer(
+      this.scene,
+      Constants.TEXTURETYPE_FLOAT,
+      this.reflectionCamera,
+      true,
+      Texture.NEAREST_SAMPLINGMODE,
+      false,
+      'lakeReflectionDepth'
+    );
+    this.lakeReflectionDepthRenderer.getDepthMap().renderListPredicate = withoutWater;
+
+    const reflectedClipPlane = new Plane(0, 1, 0, -LAKE_LEVEL + 0.12);
+    const applyReflectionClip = (target: RenderTargetTexture): void => {
+      let previousClipPlane: Plane | null = null;
+      target.onBeforeRenderObservable.add(() => {
+        previousClipPlane = this.scene!.clipPlane;
+        this.scene!.clipPlane = reflectedClipPlane;
+      });
+      target.onAfterRenderObservable.add(() => {
+        this.scene!.clipPlane = previousClipPlane;
+      });
+    };
+    applyReflectionClip(this.lakeReflectionTarget);
+    applyReflectionClip(this.lakeReflectionDepthRenderer.getDepthMap());
+
+    this.scene.customRenderTargets.push(
+      this.depthRenderer.getDepthMap(),
+      this.lakeRefractionTarget,
+      this.lakeReflectionDepthRenderer.getDepthMap(),
+      this.lakeReflectionTarget
+    );
+  }
+
+  private resizeLakeRenderTargets(): void {
+    if (!this.engine) {
+      return;
+    }
+
+    const size = {
+      width: Math.max(1, this.engine.getRenderWidth()),
+      height: Math.max(1, this.engine.getRenderHeight()),
+    };
+    this.lakeRefractionTarget?.resize(size);
+    this.depthRenderer?.getDepthMap().resize(size);
+    this.lakeReflectionTarget?.resize({ width: 768, height: 512 });
+    this.lakeReflectionDepthRenderer?.getDepthMap().resize({ width: 768, height: 512 });
+  }
+
+  private bindLakeRenderResources(): void {
+    if (!this.shaderRegistry || !this.lakeSurfaceAtlas || !this.lakeRefractionTarget
+      || !this.lakeReflectionTarget || !this.depthRenderer || !this.lakeReflectionDepthRenderer) {
+      return;
+    }
+
+    const refractionDepth = this.depthRenderer.getDepthMap();
+    const reflectionDepth = this.lakeReflectionDepthRenderer.getDepthMap();
+    const material = this.shaderRegistry.getManager().getContext('lake')?.getMaterial();
+    if (material && !this.shadowBoundMaterials.has(material)) {
+      material.onBindObservable.add(() => {
+        const shadowMap = this.shadowGenerator?.getShadowMapForRendering();
+        const effect = material.getEffect();
+        if (!shadowMap || !effect || !this.shadowGenerator) return;
+        effect.setMatrix('sunShadowMatrix', this.shadowGenerator.getTransformMatrix());
+        effect.setDepthStencilTexture('sunShadowMap', shadowMap);
+      });
+      this.shadowBoundMaterials.add(material);
+    }
+    this.shaderRegistry.setUniforms({
+      surfaceAtlas: this.lakeSurfaceAtlas,
+      wakeMap: this.lakeWake?.getTexture(),
+      refractionTexture: this.lakeRefractionTarget,
+      refractionDepth,
+      reflectionTexture: this.lakeReflectionTarget,
+      reflectionDepth,
+      clipPlanes: [this.camera?.minZ ?? 0.1, this.camera?.maxZ ?? 1400],
+      terrainScale: 1,
+      absorptionCoefficients: [0.298, 0.058, 0.044],
+      beamLoss: 0.22,
+      diffuseLoss: 0.03,
+      refractiveIndex: 1.333,
+      sunDirection: [0.035, 0.41, -0.94],
+    });
+  }
+
+  private updateLakeCameraState(): void {
+    if (!this.camera || !this.reflectionCamera || !this.shaderRegistry) {
+      return;
+    }
+
+    const target = this.camera.getTarget();
+    this.reflectionCamera.position.set(
+      this.camera.position.x,
+      2 * LAKE_LEVEL - this.camera.position.y,
+      this.camera.position.z
+    );
+    this.reflectionCamera.upVector.set(
+      this.camera.upVector.x,
+      -this.camera.upVector.y,
+      this.camera.upVector.z
+    );
+    this.reflectionCamera.minZ = this.camera.minZ;
+    this.reflectionCamera.maxZ = this.camera.maxZ;
+    this.reflectionCamera.fov = this.camera.fov;
+    this.reflectionCamera.setTarget(new Vector3(target.x, 2 * LAKE_LEVEL - target.y, target.z));
+    this.reflectionCamera.unfreezeProjectionMatrix();
+    const reflectedProjectionValues = Array.from(this.reflectionCamera.getProjectionMatrix().m);
+    reflectedProjectionValues[0] *= 0.805;
+    reflectedProjectionValues[5] *= 0.72;
+    this.reflectionCamera.freezeProjectionMatrix(Matrix.FromArray(reflectedProjectionValues));
+
+    const mirrorMatrix = this.reflectionCamera.getTransformationMatrix().clone();
+    const mirrorInverse = mirrorMatrix.clone();
+    mirrorInverse.invert();
+    this.shaderRegistry.setUniform('reflectionMatrix', mirrorMatrix);
+    this.shaderRegistry.setUniform('mirrorInverse', mirrorInverse);
+    this.shaderRegistry.setUniform('viewMatrix', this.camera.getViewMatrix());
+    this.shaderRegistry.setUniform('projectionMatrix', this.camera.getProjectionMatrix());
+    this.shaderRegistry.setUniform('clipPlanes', [this.camera.minZ, this.camera.maxZ]);
+    this.shaderRegistry.setUniform('submerged', this.underwaterFactor > 0.5);
   }
 
   private isRippleFluxActive(): boolean {
@@ -427,14 +670,6 @@ export class SigmaWater {
 
   private getBoatBaseZ(): number {
     return this.parameterState.boatZ ?? DEFAULT_BOAT_Z;
-  }
-
-  private getIslandBaseX(): number {
-    return this.parameterState.islandX ?? DEFAULT_ISLAND_X;
-  }
-
-  private getIslandBaseZ(): number {
-    return this.parameterState.islandZ ?? DEFAULT_ISLAND_Z;
   }
 
   private getWaterMeshScale(): number {
@@ -571,9 +806,6 @@ export class SigmaWater {
     if (!this.boatIntersectionFoamTexture) {
       this.boatIntersectionFoamTexture = this.createFallbackIntersectionFoamTexture('boatIntersectionFoamFieldFallback');
     }
-    if (!this.islandIntersectionFoamTexture) {
-      this.islandIntersectionFoamTexture = this.createFallbackIntersectionFoamTexture('islandIntersectionFoamFieldFallback');
-    }
   }
 
   private resolveLiveFoamFieldBounds(
@@ -636,82 +868,8 @@ export class SigmaWater {
     this.boatIntersectionFoamFieldCacheKey = nextKey;
   }
 
-  private rebuildIslandIntersectionFoamField(): void {
-    if (!this.scene) {
-      return;
-    }
-
-    const islandScale = this.parameterState.islandScale ?? 1;
-    const islandBounds = this.getBoundsData(this.islandMeshes);
-    const nextKey = islandBounds
-      ? `${this.islandModelId}|${islandScale.toFixed(4)}|${islandBounds.extentX.toFixed(3)}|${islandBounds.extentY.toFixed(3)}|${islandBounds.extentZ.toFixed(3)}`
-      : `${this.islandModelId}|${islandScale.toFixed(4)}|empty`;
-    if (this.islandIntersectionFoamFieldCacheKey === nextKey) {
-      return;
-    }
-
-    const field = buildIntersectionFoamField({
-      scene: this.scene,
-      meshes: this.islandMeshes,
-      resolution: 384,
-      textureName: 'islandIntersectionFoamField',
-    });
-
-    if (!field) {
-      this.islandIntersectionFoamFieldCacheKey = nextKey;
-      this.islandIntersectionFoamFieldValid = 0;
-      console.warn('⚠️ Island intersection foam field build failed; mesh-based intersection foam disabled for island', {
-        modelId: this.islandModelId,
-        meshCount: this.islandMeshes.length,
-        cacheKey: nextKey,
-      });
-      this.ensureIntersectionFoamFieldTextures();
-      return;
-    }
-
-    this.islandIntersectionFoamTexture?.dispose();
-    this.islandIntersectionFoamTexture = field.texture;
-    this.islandIntersectionFoamFieldBounds = field.bounds;
-    this.islandIntersectionFoamFieldBoundsBase = field.bounds;
-    if (islandBounds) {
-      this.islandIntersectionFoamFieldBakeCenterXZ = [islandBounds.center.x, islandBounds.center.z];
-    }
-    this.islandIntersectionFoamFieldMaxDistance = field.maxDistance;
-    this.islandIntersectionFoamFieldValid = 1;
-    this.islandIntersectionFoamFieldCacheKey = nextKey;
-  }
-
   private rebuildIntersectionFoamFields(): void {
     this.rebuildBoatIntersectionFoamField();
-    this.rebuildIslandIntersectionFoamField();
-  }
-
-  private setupCollisionDebugProxies(): void {
-    if (!this.scene) {
-      return;
-    }
-
-    const boatSphere = MeshBuilder.CreateSphere(BOAT_TOP_LEVEL_NAME, { diameter: 1, segments: 24 }, this.scene);
-    const islandSphere = MeshBuilder.CreateSphere(ISLAND_TOP_LEVEL_NAME, { diameter: 1, segments: 24 }, this.scene);
-
-    const boatMat = new StandardMaterial('boatCollisionSphereMaterial', this.scene);
-    boatMat.diffuseColor = new Color3(0.95, 0.35, 0.25);
-    boatMat.emissiveColor = new Color3(0.6, 0.12, 0.08);
-    boatMat.alpha = 0.35;
-
-    const islandMat = new StandardMaterial('islandCollisionSphereMaterial', this.scene);
-    islandMat.diffuseColor = new Color3(0.95, 0.7, 0.2);
-    islandMat.emissiveColor = new Color3(0.4, 0.24, 0.07);
-    islandMat.alpha = 0.35;
-
-    boatSphere.material = boatMat;
-    islandSphere.material = islandMat;
-
-    this.boatCollisionSphere = boatSphere;
-    this.islandCollisionSphere = islandSphere;
-
-    this.updateCollisionSimulation();
-    this.updateProxySphereVisibility();
   }
 
   private async setupSceneObjects(): Promise<void> {
@@ -719,184 +877,29 @@ export class SigmaWater {
       return;
     }
 
-    this.boatRoot = new TransformNode(`${BOAT_TOP_LEVEL_NAME}_root`, this.scene);
-    this.islandRoot = new TransformNode(`${ISLAND_TOP_LEVEL_NAME}_root`, this.scene);
-
-    this.boatRoot.position = new Vector3(this.getBoatBaseX(), this.parameterState.boatYOffset ?? 0.4, this.getBoatBaseZ());
-    this.islandRoot.position = new Vector3(this.getIslandBaseX(), this.parameterState.islandYOffset ?? 0, this.getIslandBaseZ());
-
-    if (this.boatCollisionSphere) {
-      this.boatRoot.parent = this.boatCollisionSphere;
-      this.boatRoot.position = Vector3.Zero();
-    }
-
-    if (this.islandCollisionSphere) {
-      this.islandRoot.parent = this.islandCollisionSphere;
-      this.islandRoot.position = Vector3.Zero();
-    }
-
-    await this.loadBoatModel(this.boatModelId);
-    await this.loadIslandModel(this.islandModelId);
-
+    this.boatModel = createLakeLaunch(this.scene, { name: BOAT_TOP_LEVEL_NAME });
+    this.boatRoot = this.boatModel.root;
+    this.boatMeshes = this.boatRoot.getChildMeshes();
+    for (const mesh of this.boatMeshes) this.shadowGenerator?.addShadowCaster(mesh);
+    const boatBaseX = this.getBoatBaseX();
+    const boatBaseZ = this.getBoatBaseZ();
+    const boatWaterHeight = this.sampleWaterSurface(boatBaseX, boatBaseZ).height;
+    this.boatRoot.position = new Vector3(boatBaseX, boatWaterHeight + (this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId)), boatBaseZ);
     this.applyObjectScales();
     this.rebuildIntersectionFoamFields();
     this.updateCollisionSimulation();
   }
 
-  private disposeModelNodes(nodes: Array<AbstractMesh | TransformNode>): void {
-    const uniqueNodes = Array.from(new Set(nodes));
-    for (const node of uniqueNodes.reverse()) {
-      node.dispose(false, true);
-    }
-  }
-
-  private getModelRoot(
-    result: Awaited<ReturnType<typeof SceneLoader.ImportMeshAsync>>,
-    fallbackRoot: TransformNode
-  ): AbstractMesh | TransformNode | null {
-    return result.transformNodes.find((n) => n.name === '__root__')
-      ?? result.meshes.find((n) => n.name === '__root__')
-      ?? result.transformNodes[0]
-      ?? result.meshes[0]
-      ?? fallbackRoot;
-  }
-
-  private getRenderableImportedMeshes(
-    result: Awaited<ReturnType<typeof SceneLoader.ImportMeshAsync>>,
-    importedRoot: AbstractMesh | TransformNode | null
-  ): AbstractMesh[] {
-    const isRenderableMesh = (node: AbstractMesh): boolean => {
-      if (!(node instanceof Mesh)) {
-        return false;
-      }
-      const indices = node.getIndices();
-      return node.getTotalVertices() > 0 && !!indices && indices.length > 0;
-    };
-
-    const excludingRoot = result.meshes.filter((mesh) => mesh !== importedRoot);
-    const excludingRootRenderable = excludingRoot.filter(isRenderableMesh);
-    if (excludingRootRenderable.length > 0) {
-      return excludingRootRenderable;
-    }
-
-    const allRenderable = result.meshes.filter(isRenderableMesh);
-    if (allRenderable.length > 0) {
-      return allRenderable;
-    }
-
-    return excludingRoot;
-  }
-
   private getBoatAnchorCenter(): Vector3 {
-    if (this.boatCollisionSphere) {
-      return this.boatCollisionSphere.position.clone();
-    }
     const boatBounds = this.getBoundsData(this.boatMeshes);
     if (boatBounds) {
       return boatBounds.center.clone();
     }
+    if (this.boatRoot) {
+      return this.boatRoot.getAbsolutePosition().clone();
+    }
     const waterHeight = this.sampleWaterSurface(this.getBoatBaseX(), this.getBoatBaseZ()).height;
-    return new Vector3(this.getBoatBaseX(), waterHeight + (this.parameterState.boatYOffset ?? 0.4), this.getBoatBaseZ());
-  }
-
-  private getIslandAnchorCenter(): Vector3 {
-    const islandBounds = this.getBoundsData(this.islandMeshes);
-    if (islandBounds) {
-      return islandBounds.center.clone();
-    }
-    if (this.islandRoot) {
-      return this.islandRoot.getAbsolutePosition().clone();
-    }
-    return new Vector3(this.getIslandBaseX(), this.parameterState.islandYOffset ?? 0, this.getIslandBaseZ());
-  }
-
-  private async loadBoatModel(modelId: BoatModelId): Promise<void> {
-    if (!this.scene || !this.boatRoot) {
-      return;
-    }
-
-    const anchorCenter = this.getBoatAnchorCenter();
-    const previousBoatModelNodes = this.boatModelNodes;
-    const previousBoatMeshes = this.boatMeshes;
-
-    try {
-      const boatResult = await SceneLoader.ImportMeshAsync('', this.config.modelsBasePath, BOAT_MODEL_FILES[modelId], this.scene);
-      const boatSceneRoot = this.getModelRoot(boatResult, this.boatRoot);
-      const nextBoatMeshes = this.getRenderableImportedMeshes(boatResult, boatSceneRoot);
-
-      if (boatSceneRoot && boatSceneRoot !== this.boatRoot) {
-        boatSceneRoot.parent = this.boatRoot;
-      } else {
-        nextBoatMeshes.forEach((mesh) => {
-          if (!mesh.parent) {
-            mesh.parent = this.boatRoot;
-          }
-        });
-      }
-
-      const nextBoatModelNodes = [
-        ...boatResult.transformNodes.filter((node) => node !== this.boatRoot),
-        ...boatResult.meshes.filter((mesh) => mesh !== this.boatRoot),
-      ];
-
-      this.boatMeshes = nextBoatMeshes;
-      this.boatModelNodes = nextBoatModelNodes;
-
-      this.disposeModelNodes(previousBoatModelNodes);
-
-      this.alignRootToBoundsCenter(this.boatRoot, this.boatMeshes, anchorCenter);
-      this.applyObjectScales();
-      this.boatModelId = modelId;
-      this.moveGlbsToSpheres(false);
-      this.rebuildBoatIntersectionFoamField();
-      this.boatHeadingYawInitialized = false;
-      console.log(`✅ Boat GLB loaded (${BOAT_MODEL_FILES[modelId]})`);
-    } catch (error) {
-      this.boatMeshes = previousBoatMeshes;
-      this.boatModelNodes = previousBoatModelNodes;
-      console.warn(`⚠️ Boat GLB load failed (${BOAT_MODEL_FILES[modelId]}), using proxy-only boat collision`, error);
-    }
-  }
-
-  private async loadIslandModel(modelId: IslandModelId): Promise<void> {
-    if (!this.scene || !this.islandRoot) {
-      return;
-    }
-
-    const anchorCenter = this.getIslandAnchorCenter();
-    this.disposeModelNodes(this.islandModelNodes);
-    this.islandModelNodes = [];
-    this.islandMeshes = [];
-
-    try {
-      const islandResult = await SceneLoader.ImportMeshAsync('', this.config.modelsBasePath, ISLAND_MODEL_FILES[modelId], this.scene);
-      const islandSceneRoot = this.getModelRoot(islandResult, this.islandRoot);
-      this.islandMeshes = this.getRenderableImportedMeshes(islandResult, islandSceneRoot);
-
-      if (islandSceneRoot && islandSceneRoot !== this.islandRoot) {
-        islandSceneRoot.parent = this.islandRoot;
-      } else {
-        this.islandMeshes.forEach((mesh) => {
-          if (!mesh.parent) {
-            mesh.parent = this.islandRoot;
-          }
-        });
-      }
-
-      this.islandModelNodes = [
-        ...islandResult.transformNodes.filter((node) => node !== this.islandRoot),
-        ...islandResult.meshes.filter((mesh) => mesh !== this.islandRoot),
-      ];
-
-      this.alignRootToBoundsCenter(this.islandRoot, this.islandMeshes, anchorCenter);
-      this.applyObjectScales();
-      this.islandModelId = modelId;
-      this.moveGlbsToSpheres(false);
-      this.rebuildIslandIntersectionFoamField();
-      console.log(`✅ Island GLB loaded (${ISLAND_MODEL_FILES[modelId]})`);
-    } catch (error) {
-      console.warn(`⚠️ Island GLB load failed (${ISLAND_MODEL_FILES[modelId]}), using proxy-only island collision`, error);
-    }
+    return new Vector3(this.getBoatBaseX(), waterHeight + (this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId)), this.getBoatBaseZ());
   }
 
   private getWaveHeightAt(x: number, z: number): number {
@@ -953,11 +956,13 @@ export class SigmaWater {
     }
 
     const sampleDistance = 0.6;
-    const height = this.getWaveHeightAt(x, z);
-    const left = this.getWaveHeightAt(x - sampleDistance, z);
-    const right = this.getWaveHeightAt(x + sampleDistance, z);
-    const down = this.getWaveHeightAt(x, z - sampleDistance);
-    const up = this.getWaveHeightAt(x, z + sampleDistance);
+    const heightAt = (px: number, pz: number) => this.currentShaderName === 'lake'
+      ? this.sampleLakeWaterHeight(px, pz) : this.getWaveHeightAt(px, pz);
+    const height = heightAt(x, z);
+    const left = heightAt(x - sampleDistance, z);
+    const right = heightAt(x + sampleDistance, z);
+    const down = heightAt(x, z - sampleDistance);
+    const up = heightAt(x, z + sampleDistance);
     const normal = new Vector3(
       -(right - left) / (sampleDistance * 2),
       1,
@@ -966,30 +971,21 @@ export class SigmaWater {
     return { height, normal };
   }
 
-  private sampleIslandWaterHeight(bounds: {
-    center: Vector3;
-    extentX: number;
-    extentZ: number;
-  }): number {
-    const cx = bounds.center.x;
-    const cz = bounds.center.z;
-    const spanX = Math.max(bounds.extentX * 0.45, 0.35);
-    const spanZ = Math.max(bounds.extentZ * 0.45, 0.35);
+  private sampleLakeWaterHeight(x: number, z: number): number {
+    const data = this.lakeSurfaceAtlasData;
+    if (!data) throw new Error('Lake surface atlas is not initialized');
+    const displacement = (px: number, pz: number) =>
+      sampleLakeDisplacement(data, px, pz, this.elapsedTime, this.parameterState.waveAmplitude ?? 1.2)
+      + 0.61 * (this.lakeWake?.sample(px, pz)[0] ?? 0);
+    return sampleLakeWaterMeshHeight(x, z, displacement) ?? level(z) + displacement(x, z);
+  }
 
-    const samples = [
-      this.sampleWaterSurface(cx, cz).height,
-      this.sampleWaterSurface(cx - spanX, cz).height,
-      this.sampleWaterSurface(cx + spanX, cz).height,
-      this.sampleWaterSurface(cx, cz - spanZ).height,
-      this.sampleWaterSurface(cx, cz + spanZ).height,
-    ];
-
-    // RippleFlux is highly local; emphasizing crests improves shoreline response without moving island geometry.
-    if (this.isRippleFluxActive()) {
-      return Math.max(...samples);
-    }
-
-    return samples.reduce((sum, value) => sum + value, 0) / samples.length;
+  private sampleVisibleLakeWaterHeight(x: number, z: number): number | null {
+    const data = this.lakeSurfaceAtlasData;
+    if (!data) throw new Error('Lake surface atlas is not initialized');
+    return sampleLakeWaterMeshHeight(x, z, (px, pz) =>
+      sampleLakeDisplacement(data, px, pz, this.elapsedTime, this.parameterState.waveAmplitude ?? 1.2)
+      + 0.61 * (this.lakeWake?.sample(px, pz)[0] ?? 0));
   }
 
   private normalizeAngle(angle: number): number {
@@ -1031,22 +1027,18 @@ export class SigmaWater {
 
   private getBoatSamplingFrame(): { center: Vector3; length: number; width: number } {
     const bounds = this.getBoundsData(this.boatMeshes);
-    const center = bounds?.center.clone()
-      ?? this.boatCollisionSphere?.position.clone()
-      ?? this.boatCollisionCenter.clone();
-
-    const fallbackLength = Math.max(this.boatCollisionRadius * 2.6, 4.2);
-    const fallbackWidth = Math.max(this.boatCollisionRadius * 1.45, 2.0);
+    const center = bounds?.center.clone() ?? this.boatRoot?.getAbsolutePosition().clone() ?? this.boatCollisionCenter.clone();
+    const scale = this.parameterState.boatScale ?? 1;
 
     return {
       center,
-      length: Math.max(bounds?.extentZ ?? fallbackLength, 1.4),
-      width: Math.max(bounds?.extentX ?? fallbackWidth, 0.9),
+      length: Math.max(bounds?.extentZ ?? 4.1 * scale, 1.4),
+      width: Math.max(bounds?.extentX ?? 1.52 * scale, 0.9),
     };
   }
 
   private applyRippleFluxBoatDynamics(deltaTime: number): void {
-    if (!this.boatRoot || !this.boatCollisionSphere) {
+    if (!this.boatRoot) {
       return;
     }
 
@@ -1055,7 +1047,7 @@ export class SigmaWater {
       return;
     }
 
-    const baseOffset = this.parameterState.boatYOffset ?? 0.4;
+    const baseOffset = this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId);
     const wakeStrength = Math.max(this.parameterState.boatWakeStrength ?? 0.24, 0);
     const wakeRadius = Math.max(this.parameterState.boatWakeRadius ?? 2.4, 0.2);
     const sampleFrame = this.getBoatSamplingFrame();
@@ -1078,26 +1070,26 @@ export class SigmaWater {
     const rightSample = this.sampleWaterSurface(rightPosition.x, rightPosition.z);
 
     const targetY = centerSample.height + baseOffset;
-  const displacement = targetY - centerPosition.y;
-  const acceleration = displacement * 10.0 - this.boatVerticalVelocity * 5.4;
+    const displacement = targetY - centerPosition.y;
+    const acceleration = displacement * 10.0 - this.boatVerticalVelocity * 5.4;
     this.boatVerticalVelocity += acceleration * deltaTime;
-    this.boatCollisionSphere.position.y += this.boatVerticalVelocity * deltaTime;
+    this.boatRoot.position.y += this.boatVerticalVelocity * deltaTime;
 
-  const driftAcceleration = new Vector3(-centerSample.normal.x, 0, -centerSample.normal.z).scale(0.95 + wakeStrength * 1.1);
+    const driftAcceleration = new Vector3(-centerSample.normal.x, 0, -centerSample.normal.z).scale(0.95 + wakeStrength * 1.1);
     this.boatRippleVelocity.x += driftAcceleration.x * deltaTime;
     this.boatRippleVelocity.z += driftAcceleration.z * deltaTime;
-  const horizontalDamping = Math.exp(-deltaTime * 3.2);
+    const horizontalDamping = Math.exp(-deltaTime * 3.2);
     this.boatRippleVelocity.x *= horizontalDamping;
     this.boatRippleVelocity.z *= horizontalDamping;
-    this.boatCollisionSphere.position.x += this.boatRippleVelocity.x;
-    this.boatCollisionSphere.position.z += this.boatRippleVelocity.z;
+    this.boatRoot.position.x += this.boatRippleVelocity.x;
+    this.boatRoot.position.z += this.boatRippleVelocity.z;
 
     const [minX, minZ, sizeX, sizeZ] = this.rippleFluxSimulation.getFieldBounds();
     const maxX = minX + sizeX;
     const maxZ = minZ + sizeZ;
-    const clampMargin = Math.max(this.boatCollisionRadius * 1.2, 2.0);
-    this.boatCollisionSphere.position.x = Math.min(Math.max(this.boatCollisionSphere.position.x, minX + clampMargin), maxX - clampMargin);
-    this.boatCollisionSphere.position.z = Math.min(Math.max(this.boatCollisionSphere.position.z, minZ + clampMargin), maxZ - clampMargin);
+    const clampMargin = Math.max(this.boatCollisionRadius * 0.6, 2.0);
+    this.boatRoot.position.x = Math.min(Math.max(this.boatRoot.position.x, minX + clampMargin), maxX - clampMargin);
+    this.boatRoot.position.z = Math.min(Math.max(this.boatRoot.position.z, minZ + clampMargin), maxZ - clampMargin);
 
     const pitch = Math.max(-0.32, Math.min(0.32, Math.atan2(frontSample.height - backSample.height, boatLength) * 0.86));
     const roll = Math.max(-0.32, Math.min(0.32, Math.atan2(rightSample.height - leftSample.height, boatWidth) * 0.78));
@@ -1121,7 +1113,7 @@ export class SigmaWater {
   }
 
   private applyBoatFlotation(deltaTime: number): void {
-    if (!this.boatRoot || !this.boatCollisionSphere) {
+    if (!this.boatRoot) {
       return;
     }
 
@@ -1130,18 +1122,12 @@ export class SigmaWater {
       return;
     }
 
-    // In GLB geometry collision mode we derive contact from mesh bounds each frame.
-    // Avoid proxy-driven spring updates here, otherwise parent/proxy feedback can jitter.
-    if (this.collisionMode === 0) {
-      return;
-    }
-
     const sampleFrame = this.getBoatSamplingFrame();
     const boatX = sampleFrame.center.x;
     const boatZ = sampleFrame.center.z;
     const boatLength = Math.max(sampleFrame.length, 1.4);
     const boatWidth = Math.max(sampleFrame.width, 0.9);
-    const baseOffset = this.parameterState.boatYOffset ?? 0.4;
+    const baseOffset = this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId);
 
     const headingYaw = this.getBoatHeadingYaw(deltaTime, false);
     const forward = new Vector3(Math.sin(headingYaw), 0, Math.cos(headingYaw));
@@ -1151,11 +1137,13 @@ export class SigmaWater {
     const leftSamplePosition = sampleFrame.center.add(right.scale(-boatWidth * 0.5));
     const rightSamplePosition = sampleFrame.center.add(right.scale(boatWidth * 0.5));
 
-    const centerHeight = this.getWaveHeightAt(boatX, boatZ);
-    const frontHeight = this.getWaveHeightAt(frontSamplePosition.x, frontSamplePosition.z);
-    const backHeight = this.getWaveHeightAt(backSamplePosition.x, backSamplePosition.z);
-    const leftHeight = this.getWaveHeightAt(leftSamplePosition.x, leftSamplePosition.z);
-    const rightHeight = this.getWaveHeightAt(rightSamplePosition.x, rightSamplePosition.z);
+    const heightAt = (x: number, z: number) => this.currentShaderName === 'lake'
+      ? this.sampleLakeWaterHeight(x, z) : this.getWaveHeightAt(x, z);
+    const centerHeight = heightAt(boatX, boatZ);
+    const frontHeight = heightAt(frontSamplePosition.x, frontSamplePosition.z);
+    const backHeight = heightAt(backSamplePosition.x, backSamplePosition.z);
+    const leftHeight = heightAt(leftSamplePosition.x, leftSamplePosition.z);
+    const rightHeight = heightAt(rightSamplePosition.x, rightSamplePosition.z);
 
     const targetY = centerHeight + baseOffset;
     const springK = 9.0;
@@ -1163,7 +1151,7 @@ export class SigmaWater {
     const displacement = targetY - sampleFrame.center.y;
     const acceleration = displacement * springK - this.boatVerticalVelocity * damping;
     this.boatVerticalVelocity += acceleration * deltaTime;
-    this.boatCollisionSphere.position.y += this.boatVerticalVelocity * deltaTime;
+    this.boatRoot.position.y += this.boatVerticalVelocity * deltaTime;
 
     const pitch = Math.max(-0.28, Math.min(0.28, Math.atan2(frontHeight - backHeight, boatLength) * 0.72));
     const roll = Math.max(-0.28, Math.min(0.28, Math.atan2(rightHeight - leftHeight, boatWidth) * 0.68));
@@ -1178,19 +1166,13 @@ export class SigmaWater {
 
   private applyObjectScales(): void {
     const boatAnchor = this.getBoundsData(this.boatMeshes)?.center ?? this.getBoatAnchorCenter();
-    const islandAnchor = this.getBoundsData(this.islandMeshes)?.center ?? this.getIslandAnchorCenter();
     const boatScale = this.parameterState.boatScale ?? 1;
-    const islandScale = this.parameterState.islandScale ?? 1;
 
     if (this.boatRoot) {
       this.boatRoot.scaling = new Vector3(boatScale, boatScale, boatScale);
       this.alignRootToBoundsCenter(this.boatRoot, this.boatMeshes, boatAnchor);
     }
 
-    if (this.islandRoot) {
-      this.islandRoot.scaling = new Vector3(islandScale, islandScale, islandScale);
-      this.alignRootToBoundsCenter(this.islandRoot, this.islandMeshes, islandAnchor);
-    }
   }
 
   private getBoundsData(meshes: AbstractMesh[]): {
@@ -1271,268 +1253,22 @@ export class SigmaWater {
     return Math.sin(t * Math.PI);
   }
 
-  private computeIslandShorelineFactor(bounds: {
-    min: Vector3;
-    extentY: number;
-  }, waterHeight: number, bandWidthScale: number): number {
-    const shorelineBand = Math.max(bounds.extentY * bandWidthScale, 0.45);
-    const shorelineMin = bounds.min.y;
-    const shorelineMax = shorelineMin + shorelineBand;
-
-    if (waterHeight <= shorelineMin || waterHeight >= shorelineMax) {
-      return 0;
-    }
-
-    const t = Math.min(Math.max((waterHeight - shorelineMin) / shorelineBand, 0), 1);
-    return Math.sin(t * Math.PI);
-  }
-
-  private updateProxySphereVisibility(): void {
-    const show = this.showProxySpheres;
-    // Only affect visibility, keep spheres active as parent transform nodes
-    if (this.boatCollisionSphere) {
-      this.boatCollisionSphere.visibility = show ? 1.0 : 0.0;
-    }
-    if (this.islandCollisionSphere) {
-      this.islandCollisionSphere.visibility = show ? 1.0 : 0.0;
-    }
-  }
-
-  private getCurrentSphereCenters(): { boat: Vector3; island: Vector3 } {
-    const boat = this.boatCollisionSphere ? this.boatCollisionSphere.position.clone() : this.boatCollisionCenter.clone();
-    const island = this.islandCollisionSphere ? this.islandCollisionSphere.position.clone() : this.islandCollisionCenter.clone();
-    return { boat, island };
-  }
-
-  private logGlbSphereOffsets(): void {
-    const { boat: boatSphereCenter, island: islandSphereCenter } = this.getCurrentSphereCenters();
-    const boatBounds = this.getBoundsData(this.boatMeshes);
-    const islandBounds = this.getBoundsData(this.islandMeshes);
-
-    const boatDelta = boatBounds ? boatSphereCenter.subtract(boatBounds.center) : null;
-    const islandDelta = islandBounds ? islandSphereCenter.subtract(islandBounds.center) : null;
-
-    console.log('🧭 GLB to Proxy offsets', {
-      collisionMode: this.collisionMode,
-      showProxySpheres: this.showProxySpheres,
-      boat: {
-        sphereCenter: boatSphereCenter.asArray(),
-        glbCenter: boatBounds ? boatBounds.center.asArray() : null,
-        glbMin: boatBounds ? boatBounds.min.asArray() : null,
-        glbMax: boatBounds ? boatBounds.max.asArray() : null,
-        delta: boatDelta ? boatDelta.asArray() : null,
-        deltaLength: boatDelta ? boatDelta.length() : null,
-      },
-      island: {
-        sphereCenter: islandSphereCenter.asArray(),
-        glbCenter: islandBounds ? islandBounds.center.asArray() : null,
-        glbMin: islandBounds ? islandBounds.min.asArray() : null,
-        glbMax: islandBounds ? islandBounds.max.asArray() : null,
-        delta: islandDelta ? islandDelta.asArray() : null,
-        deltaLength: islandDelta ? islandDelta.length() : null,
-      },
-      boatCollisionRadius: this.boatCollisionRadius,
-      islandCollisionRadius: this.islandCollisionRadius,
-    });
-  }
-
-  private moveGlbsToSpheres(logOffsets = true): void {
-    const { boat: boatSphereCenter, island: islandSphereCenter } = this.getCurrentSphereCenters();
-    const boatBounds = this.getBoundsData(this.boatMeshes);
-    const islandBounds = this.getBoundsData(this.islandMeshes);
-
-    const boatHasBounds = !!boatBounds;
-    const islandHasBounds = !!islandBounds;
-
-    if (boatHasBounds && boatBounds && this.boatRoot) {
-      const delta = boatSphereCenter.subtract(boatBounds.center);
-      this.boatRoot.position.addInPlace(delta);
-    }
-
-    if (islandHasBounds && islandBounds && this.islandRoot) {
-      const delta = islandSphereCenter.subtract(islandBounds.center);
-      this.islandRoot.position.addInPlace(delta);
-    }
-
-    this.updateCollisionSimulation();
-    this.applyCollisionUniforms();
-    if (logOffsets) {
-      this.logGlbSphereOffsets();
-    }
-  }
-
-  private autoCenterGlbsToSpheres(): void {
-    if (this.collisionMode !== 0) {
-      return;
-    }
-
-    const boatTarget = this.boatCollisionSphere?.position.clone();
-    const islandTarget = this.islandCollisionSphere?.position.clone();
-
-    if (boatTarget && this.boatRoot) {
-      const boatBounds = this.getBoundsData(this.boatMeshes);
-      if (boatBounds) {
-        const delta = boatTarget.subtract(boatBounds.center);
-        const maxStep = 0.2;
-        if (delta.length() > maxStep) {
-          delta.normalize().scaleInPlace(maxStep);
-        }
-        if (delta.lengthSquared() > 0.0001) {
-          this.boatRoot.position.addInPlace(delta);
-        }
-      }
-    }
-
-    if (islandTarget && this.islandRoot) {
-      const islandBounds = this.getBoundsData(this.islandMeshes);
-      if (islandBounds) {
-        const delta = islandTarget.subtract(islandBounds.center);
-        const maxStep = 0.2;
-        if (delta.length() > maxStep) {
-          delta.normalize().scaleInPlace(maxStep);
-        }
-        if (delta.lengthSquared() > 0.0001) {
-          this.islandRoot.position.addInPlace(delta);
-        }
-      }
-    }
-  }
-
   private updateCollisionSimulation(): void {
-    const waveAmplitude = Math.max(this.parameterState.waveAmplitude ?? 1.8, 0.0);
-    const windSpeed = Math.max(this.parameterState.windSpeed ?? 0.6, 0.0);
-    const rippleFluxActive = this.isRippleFluxActive();
-
-    const bobAmount = 0.18 + waveAmplitude * 0.08;
-    const boatYOffset = this.parameterState.boatYOffset ?? 0.4;
-    const islandYOffset = this.parameterState.islandYOffset ?? 0;
-    const boatBaseX = this.getBoatBaseX();
-    const boatBaseZ = this.getBoatBaseZ();
-    const islandBaseX = this.getIslandBaseX();
-    const islandBaseZ = this.getIslandBaseZ();
-    const boatBaseWaterHeight = this.sampleWaterSurface(boatBaseX, boatBaseZ).height;
-    const islandBaseWaterHeight = this.sampleWaterSurface(islandBaseX, islandBaseZ).height;
-
-    if (!rippleFluxActive && this.collisionMode === 0 && this.boatCollisionSphere) {
-      this.boatCollisionSphere.position.x = boatBaseX;
-      this.boatCollisionSphere.position.z = boatBaseZ;
-      this.boatCollisionSphere.position.y = this.sampleWaterSurface(this.boatCollisionSphere.position.x, this.boatCollisionSphere.position.z).height + boatYOffset;
-    }
-
-    if (!rippleFluxActive && this.collisionMode === 1) {
-      if (this.boatCollisionSphere) {
-        this.boatCollisionSphere.position.x = boatBaseX + Math.sin(this.elapsedTime * (0.19 + windSpeed * 0.11)) * 0.75;
-        this.boatCollisionSphere.position.z = boatBaseZ + Math.cos(this.elapsedTime * (0.16 + windSpeed * 0.09)) * 0.55;
-        this.boatCollisionCenter.copyFrom(this.boatCollisionSphere.position);
-      } else {
-        this.boatCollisionCenter.x = boatBaseX + Math.sin(this.elapsedTime * (0.19 + windSpeed * 0.11)) * 0.75;
-        this.boatCollisionCenter.z = boatBaseZ + Math.cos(this.elapsedTime * (0.16 + windSpeed * 0.09)) * 0.55;
-        this.boatCollisionCenter.y = boatBaseWaterHeight + boatYOffset + Math.sin(this.elapsedTime * (0.85 + windSpeed * 0.45)) * bobAmount;
-      }
-    }
-
-    if (!rippleFluxActive && this.collisionMode === 1 && this.islandCollisionSphere) {
-      this.islandCollisionSphere.position.x = islandBaseX;
-      this.islandCollisionSphere.position.z = islandBaseZ;
-      this.islandCollisionSphere.position.y = islandYOffset;
-    }
-
-    if (this.collisionMode === 0 && this.islandCollisionSphere) {
-      this.islandCollisionSphere.position.x = islandBaseX;
-      this.islandCollisionSphere.position.z = islandBaseZ;
-      this.islandCollisionSphere.position.y = islandYOffset;
-    }
-
-    if (!this.islandRoot) {
-      this.islandCollisionCenter.x = islandBaseX;
-      this.islandCollisionCenter.z = islandBaseZ;
-      this.islandCollisionCenter.y = islandYOffset;
-    }
-
-    if (!rippleFluxActive && this.collisionMode === 1) {
-      this.autoCenterGlbsToSpheres();
-    }
-
-    if (this.collisionMode === 0) {
-      // === GLB Geometry Mode: derive collision center & radius strictly from GLB mesh bounds ===
-      const boatBounds = this.getBoundsData(this.boatMeshes);
-      const islandBounds = this.getBoundsData(this.islandMeshes);
-
-      // Boat: use GLB bounds if available, else use scale-based fallback (but NOT sphere position)
-      if (boatBounds) {
-        const boatWaterHeight = this.sampleWaterSurface(boatBounds.center.x, boatBounds.center.z).height;
-        this.boatCollisionCenter.set(boatBounds.center.x, boatWaterHeight, boatBounds.center.z);
-        const hullRadius = Math.max(boatBounds.extentX, boatBounds.extentZ) * 0.42;
-        this.boatCollisionRadius = Math.max(0.45, hullRadius);
-        this.boatIntersectionFactor = this.computeIntersectionFactor(boatBounds, boatWaterHeight);
-      } else {
-        // Fallback: use boatRoot position if available, otherwise keep existing
-        if (this.boatRoot) {
-          this.boatCollisionCenter.copyFrom(this.boatRoot.position);
-        }
-        this.boatCollisionRadius = Math.max(0.5, 2.2 * (this.parameterState.boatScale ?? 1));
-        const boatWaterHeight = this.sampleWaterSurface(this.boatCollisionCenter.x, this.boatCollisionCenter.z).height;
-        this.boatCollisionCenter.y = boatWaterHeight + boatYOffset;
-        this.boatIntersectionFactor = Math.max(0, Math.min(1, (boatWaterHeight - boatYOffset + 0.6) / 1.5));
-      }
-
-      // Island: use GLB bounds if available, else use scale-based fallback (but NOT sphere position)
-      if (islandBounds) {
-        const shorelineBandWidth = Math.min(Math.max(this.parameterState.islandShorelineBandWidth ?? 0.28, 0.08), 0.8);
-        const shorelineFoamGain = Math.max(this.parameterState.islandShorelineFoamGain ?? 1, 0);
-        const islandWaterHeight = this.sampleIslandWaterHeight(islandBounds);
-        this.islandCollisionCenter.set(islandBounds.center.x, islandWaterHeight, islandBounds.center.z);
-        const shorelineRadius = (islandBounds.extentX + islandBounds.extentZ) * 0.25;
-        this.islandCollisionRadius = Math.max(1.0, shorelineRadius);
-        const shorelineFactor = this.computeIslandShorelineFactor(islandBounds, islandWaterHeight, shorelineBandWidth);
-        this.islandIntersectionFactor = Math.min(1, shorelineFactor * shorelineFoamGain);
-      } else {
-        // Fallback: use islandRoot position if available, otherwise keep existing
-        if (this.islandRoot) {
-          this.islandCollisionCenter.copyFrom(this.islandRoot.position);
-        }
-        this.islandCollisionRadius = Math.max(1.0, 4.0 * (this.parameterState.islandScale ?? 1));
-        const islandWaterHeight = this.sampleWaterSurface(this.islandCollisionCenter.x, this.islandCollisionCenter.z).height;
-        this.islandCollisionCenter.y = islandWaterHeight + islandYOffset;
-        this.islandIntersectionFactor = Math.max(0, Math.min(1, (islandWaterHeight - islandYOffset + 1.2) / 2.5));
-      }
+    const boatYOffset = this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId);
+    const boatBounds = this.getBoundsData(this.boatMeshes);
+    if (boatBounds) {
+      const waterHeight = this.sampleWaterSurface(boatBounds.center.x, boatBounds.center.z).height;
+      this.boatCollisionCenter.set(boatBounds.center.x, waterHeight, boatBounds.center.z);
+      this.boatCollisionRadius = Math.max(0.45, Math.max(boatBounds.extentX, boatBounds.extentZ) * 0.42);
+      this.boatIntersectionFactor = this.computeIntersectionFactor(boatBounds, waterHeight);
     } else {
-      // === Parent Physics Proxies Mode: derive collision center & radius from proxy sphere positions ===
-      // Boat: use proxy sphere position directly
-      if (this.boatCollisionSphere) {
-        this.boatCollisionCenter.copyFrom(this.boatCollisionSphere.position);
-      }
-      // Island: use proxy sphere position directly
-      if (this.islandCollisionSphere) {
-        this.islandCollisionCenter.copyFrom(this.islandCollisionSphere.position);
-      }
-      // Use scale-based radii for this mode
+      const position = this.boatRoot?.getAbsolutePosition() ?? this.boatCollisionCenter;
+      const waterHeight = this.sampleWaterSurface(position.x, position.z).height;
+      this.boatCollisionCenter.set(position.x, waterHeight, position.z);
       this.boatCollisionRadius = Math.max(0.5, 2.2 * (this.parameterState.boatScale ?? 1));
-      this.islandCollisionRadius = Math.max(1.0, 4.0 * (this.parameterState.islandScale ?? 1));
-      const boatWaterHeight = this.sampleWaterSurface(this.boatCollisionCenter.x, this.boatCollisionCenter.z).height;
-      const islandWaterHeight = this.sampleWaterSurface(this.islandCollisionCenter.x, this.islandCollisionCenter.z).height;
-      this.boatIntersectionFactor = Math.max(
-        0,
-        Math.min(1, (boatWaterHeight - (this.boatCollisionCenter.y - this.boatCollisionRadius * 0.45)) / Math.max(this.boatCollisionRadius, 0.1))
-      );
-      this.islandIntersectionFactor = Math.max(
-        0,
-        Math.min(1, (islandWaterHeight - (this.islandCollisionCenter.y - this.islandCollisionRadius * 0.35)) / Math.max(this.islandCollisionRadius, 0.1))
-      );
-
-      // === Parent Physics Proxies Mode: update sphere positions and sizes ===
-      if (this.boatCollisionSphere) {
-        this.boatCollisionSphere.position.copyFrom(this.boatCollisionCenter);
-        const boatDiameter = this.boatCollisionRadius * 2;
-        this.boatCollisionSphere.scaling = new Vector3(boatDiameter, boatDiameter, boatDiameter);
-      }
-
-      if (this.islandCollisionSphere) {
-        this.islandCollisionSphere.position.copyFrom(this.islandCollisionCenter);
-        const islandDiameter = this.islandCollisionRadius * 2;
-        this.islandCollisionSphere.scaling = new Vector3(islandDiameter, islandDiameter, islandDiameter);
-      }
+      this.boatIntersectionFactor = Math.max(0, Math.min(1, (waterHeight - boatYOffset + 0.6) / 1.5));
     }
+
   }
 
   private applyCollisionUniforms(): void {
@@ -1547,38 +1283,15 @@ export class SigmaWater {
       this.boatIntersectionFoamFieldBakeCenterXZ,
       this.boatMeshes
     );
-    this.islandIntersectionFoamFieldBounds = this.resolveLiveFoamFieldBounds(
-      this.islandIntersectionFoamFieldBoundsBase,
-      this.islandIntersectionFoamFieldBakeCenterXZ,
-      this.islandMeshes
-    );
-
     this.shaderRegistry.setUniform('boatCollisionCenter', [this.boatCollisionCenter.x, this.boatCollisionCenter.y, this.boatCollisionCenter.z]);
-    this.shaderRegistry.setUniform('islandCollisionCenter', [this.islandCollisionCenter.x, this.islandCollisionCenter.y, this.islandCollisionCenter.z]);
     this.shaderRegistry.setUniform('boatCollisionRadius', this.boatCollisionRadius);
-    this.shaderRegistry.setUniform('islandCollisionRadius', this.islandCollisionRadius);
     this.shaderRegistry.setUniform('boatIntersectionFoamFieldBounds', this.boatIntersectionFoamFieldBounds);
-    this.shaderRegistry.setUniform('islandIntersectionFoamFieldBounds', this.islandIntersectionFoamFieldBounds);
     this.shaderRegistry.setUniform('boatIntersectionFoamFieldMaxDistance', this.boatIntersectionFoamFieldMaxDistance);
-    this.shaderRegistry.setUniform('islandIntersectionFoamFieldMaxDistance', this.islandIntersectionFoamFieldMaxDistance);
     this.shaderRegistry.setUniform('boatIntersectionFoamFieldValid', this.boatIntersectionFoamFieldValid);
-    this.shaderRegistry.setUniform('islandIntersectionFoamFieldValid', this.islandIntersectionFoamFieldValid);
     if (this.boatIntersectionFoamTexture) {
       this.shaderRegistry.setUniform('boatIntersectionFoamField', this.boatIntersectionFoamTexture);
     }
-    if (this.islandIntersectionFoamTexture) {
-      this.shaderRegistry.setUniform('islandIntersectionFoamField', this.islandIntersectionFoamTexture);
-    }
     this.shaderRegistry.setUniform('boatIntersectionFactor', this.boatIntersectionFactor);
-    this.shaderRegistry.setUniform('islandIntersectionFactor', this.islandIntersectionFactor);
-    this.shaderRegistry.setUniform(
-      'islandShorelineBandWidth',
-      Math.min(Math.max(this.parameterState.islandShorelineBandWidth ?? 0.28, 0.08), 0.8)
-    );
-    this.shaderRegistry.setUniform(
-      'islandShorelineFoamGain',
-      Math.max(this.parameterState.islandShorelineFoamGain ?? 1, 0)
-    );
   }
 
   private updateUnderwaterState(deltaTime: number): void {
@@ -1592,7 +1305,7 @@ export class SigmaWater {
     const horizonMix = Math.max(0, Math.min(1, this.parameterState.underwaterHorizonMix ?? 0.38));
 
     const cameraY = this.camera.position.y;
-    const target = enabled ? Math.max(0, Math.min(1, (-cameraY + transitionDepth) / (transitionDepth * 2))) : 0;
+    const target = enabled ? Math.max(0, Math.min(1, (level(this.camera.position.z) - cameraY + transitionDepth) / (transitionDepth * 2))) : 0;
     const lerpRate = Math.min(1, deltaTime * 2.8);
     this.underwaterFactor += (target - this.underwaterFactor) * lerpRate;
 
@@ -1602,6 +1315,13 @@ export class SigmaWater {
       Math.max(0, Math.min(1, this.parameterState.underwaterColorG ?? 0.16)),
       Math.max(0, Math.min(1, this.parameterState.underwaterColorB ?? 0.24)),
       1
+    );
+    const surfaceHeight = this.currentShaderName === 'lake'
+      ? this.sampleVisibleLakeWaterHeight(this.camera.position.x, this.camera.position.z)
+      : this.sampleWaterSurface(this.camera.position.x, this.camera.position.z).height;
+    this.underwaterPostProcess?.update(
+      this.camera.position, surfaceHeight, enabled, deltaTime, fogDensity,
+      new Color3(underwaterColor.r, underwaterColor.g, underwaterColor.b)
     );
     const surfaceColor = new Color4(0.1, 0.3, 0.5, 1);
     this.scene.clearColor = Color4.Lerp(surfaceColor, underwaterColor, u * (0.6 + fogDensity * 0.4));
@@ -1675,6 +1395,7 @@ export class SigmaWater {
       this.currentShaderName = nextWaterType;
       this.shaderRegistry.setUniforms(filterParameterStateForShader(this.parameterState, nextWaterType, this.activeShaderContractLanguage()));
       this.shaderRegistry.setUniform('time', this.elapsedTime);
+      this.bindLakeRenderResources();
       if (nextWaterType === 'rippleFlux') {
         this.applyRippleFluxUniforms();
       }
@@ -1695,7 +1416,72 @@ export class SigmaWater {
   }
 
   public updateParameter(key: string, value: number): void {
+    if (key === 'ambientLightIntensity' || key === 'directionalLightIntensity') {
+      if (!Number.isFinite(value) || value < 0) {
+        throw new Error('Light intensity must be a non-negative number');
+      }
+      const light = key === 'ambientLightIntensity' ? this.ambientLight : this.directionalLight;
+      if (!light) throw new Error('Lighting is not initialized');
+      light.intensity = value;
+      this.parameterState[key] = value;
+      return;
+    }
+
+    if (key.startsWith('volumetricFog')) {
+      if (!Number.isFinite(value)) throw new Error('Fog settings must be finite numbers');
+      this.parameterState[key] = value;
+      const enabled = (this.parameterState.volumetricFogEnabled ?? 0) >= 0.5;
+      if (this.scene) this.scene.fogMode = enabled ? Scene.FOGMODE_NONE : Scene.FOGMODE_EXP2;
+      const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+      this.volumetricFog?.update({
+        enabled,
+        density: clamp(this.parameterState.volumetricFogDensity ?? 0.02, 0, 0.1),
+        noiseSeed: clamp(this.parameterState.volumetricFogNoiseSeed ?? 1, 0, 9999),
+        noiseIntensity: clamp(this.parameterState.volumetricFogNoiseIntensity ?? 0.65, 0, 1),
+        color: new Color3(
+          clamp(this.parameterState.volumetricFogColorR ?? 0.6706, 0, 1),
+          clamp(this.parameterState.volumetricFogColorG ?? 0.749, 0, 1),
+          clamp(this.parameterState.volumetricFogColorB ?? 0.8549, 0, 1),
+        ),
+      });
+      return;
+    }
+
     this.parameterState[key] = value;
+
+    if (key === 'ssaoEnabled') {
+      if (value >= 0.5 && !this.ssaoPipeline) {
+        if (!this.scene || !this.camera) {
+          this.parameterState.ssaoEnabled = 0;
+          throw new Error('Ambient occlusion requires an initialized scene');
+        }
+        const geometry = this.scene.enableGeometryBufferRenderer();
+        if (!geometry?.isSupported) {
+          this.scene.disableGeometryBufferRenderer();
+          this.parameterState.ssaoEnabled = 0;
+          throw new Error('Screen-space ambient occlusion is not supported by this renderer');
+        }
+        try {
+          this.ssaoPipeline = new SSAO2RenderingPipeline(
+            'lakeSSAO', this.scene, { ssaoRatio: 0.5, blurRatio: 1 }, [this.camera], true,
+          );
+          this.ssaoPipeline.totalStrength = Math.max(0, Math.min(2, this.parameterState.ssaoAmount ?? 0.8));
+        } catch (error) {
+          this.scene.disableGeometryBufferRenderer();
+          this.parameterState.ssaoEnabled = 0;
+          throw error;
+        }
+      } else if (value < 0.5 && this.ssaoPipeline) {
+        this.ssaoPipeline.dispose(true);
+        this.ssaoPipeline = null;
+      }
+      return;
+    }
+
+    if (key === 'ssaoAmount') {
+      if (this.ssaoPipeline) this.ssaoPipeline.totalStrength = Math.max(0, Math.min(2, value));
+      return;
+    }
 
     if (key === 'rippleRadius' || key === 'rippleStrength' || key === 'boatWakeStrength' || key === 'boatWakeRadius') {
       return;
@@ -1707,6 +1493,9 @@ export class SigmaWater {
     }
 
     if (key === 'waterMeshScale') {
+      if (this.currentShaderName === 'lake') {
+        return;
+      }
       if (!this.scene || !this.oceanMesh || !this.shaderRegistry) {
         return;
       }
@@ -1731,19 +1520,6 @@ export class SigmaWater {
       return;
     }
 
-    if (key === 'showProxySpheres') {
-      this.showProxySpheres = value >= 0.5;
-      this.updateProxySphereVisibility();
-      return;
-    }
-
-    if (key === 'collisionMode') {
-      this.collisionMode = value >= 0.5 ? 1 : 0;
-      this.updateCollisionSimulation();
-      this.applyCollisionUniforms();
-      return;
-    }
-
     if (key === 'boatScale') {
       this.applyObjectScales();
       this.rebuildBoatIntersectionFoamField();
@@ -1752,40 +1528,18 @@ export class SigmaWater {
       return;
     }
 
-    if (key === 'islandScale') {
-      this.applyObjectScales();
-      this.rebuildIslandIntersectionFoamField();
-      this.updateCollisionSimulation();
-      this.applyCollisionUniforms();
-      return;
-    }
+    if (key === 'boatX' || key === 'boatZ' || key === 'boatYOffset') {
+      const boatBaseX = key === 'boatX' ? this.getBoatBaseX() : this.boatRoot?.position.x ?? this.getBoatBaseX();
+      const boatBaseZ = key === 'boatZ' ? this.getBoatBaseZ() : this.boatRoot?.position.z ?? this.getBoatBaseZ();
+      const boatYOffset = this.parameterState.boatYOffset ?? getDefaultBoatYOffset(this.boatModelId);
 
-    if (key === 'boatX' || key === 'boatZ' || key === 'islandX' || key === 'islandZ' || key === 'boatYOffset' || key === 'islandYOffset') {
-      const boatBaseX = this.getBoatBaseX();
-      const boatBaseZ = this.getBoatBaseZ();
-      const islandBaseX = this.getIslandBaseX();
-      const islandBaseZ = this.getIslandBaseZ();
-      const boatYOffset = this.parameterState.boatYOffset ?? 0.4;
-      const islandYOffset = this.parameterState.islandYOffset ?? 0;
-
-      if (this.boatCollisionSphere) {
+      if (this.boatRoot) {
         const boatHeight = this.sampleWaterSurface(boatBaseX, boatBaseZ).height;
-        this.boatCollisionSphere.position.set(boatBaseX, boatHeight + boatYOffset, boatBaseZ);
-      }
-
-      if (this.islandCollisionSphere) {
-        this.islandCollisionSphere.position.set(islandBaseX, islandYOffset, islandBaseZ);
+        this.boatRoot.position.set(boatBaseX, boatHeight + boatYOffset, boatBaseZ);
       }
 
       this.boatRippleVelocity.set(0, 0, 0);
       this.boatVerticalVelocity = 0;
-      this.moveGlbsToSpheres(false);
-      this.updateCollisionSimulation();
-      this.applyCollisionUniforms();
-      return;
-    }
-
-    if (key === 'islandShorelineBandWidth' || key === 'islandShorelineFoamGain') {
       this.updateCollisionSimulation();
       this.applyCollisionUniforms();
       return;
@@ -1796,16 +1550,6 @@ export class SigmaWater {
       this.applyCollisionUniforms();
     }
 
-    if ((key === 'logSiblingOffsets' || key === 'logProxyOffsets') && value >= 0.5) {
-      this.logGlbSphereOffsets();
-      return;
-    }
-
-    if ((key === 'moveGlbsToSpheres' || key === 'moveGlbsToProxies') && value >= 0.5) {
-      this.moveGlbsToSpheres();
-      return;
-    }
-
     if (!isParameterSupportedForShader(key, this.currentShaderName, this.activeShaderContractLanguage())) {
       return;
     }
@@ -1814,60 +1558,42 @@ export class SigmaWater {
   }
 
   public async setBoatModel(modelId: string): Promise<void> {
-    const normalizedModelId = normalizeBoatModelId(modelId);
-    if (!normalizedModelId) {
-      return;
-    }
-
-    this.pendingBoatModel = normalizedModelId;
-
-    if (this.boatModelLoading) {
-      return;
-    }
-
-    this.boatModelLoading = true;
-    try {
-      while (this.pendingBoatModel !== null) {
-        const nextModel = this.pendingBoatModel;
-        this.pendingBoatModel = null;
-        await this.loadBoatModel(nextModel);
-        this.updateCollisionSimulation();
-        this.applyCollisionUniforms();
-      }
-    } finally {
-      this.boatModelLoading = false;
-    }
-  }
-
-  public async setIslandModel(modelId: string): Promise<void> {
-    if (!isIslandModelId(modelId)) {
-      return;
-    }
-
-    this.pendingIslandModel = modelId;
-
-    if (this.islandModelLoading) {
-      return;
-    }
-
-    this.islandModelLoading = true;
-    try {
-      while (this.pendingIslandModel !== null) {
-        const nextModel = this.pendingIslandModel;
-        this.pendingIslandModel = null;
-        await this.loadIslandModel(nextModel);
-        this.updateCollisionSimulation();
-        this.applyCollisionUniforms();
-      }
-    } finally {
-      this.islandModelLoading = false;
-    }
+    const next = normalizeBoatModelId(modelId);
+    if (!next) throw new Error(`Unknown boat model: ${modelId}`);
+    if (next === this.boatModelId) return;
+    if (!this.scene || !this.boatRoot) throw new Error('Boat scene is not initialized');
+    this.parameterState.boatYOffset = getDefaultBoatYOffset(next);
+    const position = this.boatRoot.position.clone();
+    const rotation = this.boatRoot.rotationQuaternion?.clone();
+    for (const mesh of this.boatMeshes) this.shadowGenerator?.removeShadowCaster(mesh);
+    this.boatModel?.dispose();
+    this.boatModelId = next;
+    this.boatDrive.reset();
+    this.lakeWake?.dispose();
+    this.lakeWake = new LakeWake(this.scene);
+    this.shaderRegistry?.setUniform('wakeMap', this.lakeWake.getTexture());
+    this.shaderRegistry?.setUniform('wakeRegion', this.lakeWake.getRegion());
+    this.boatModel = next === 'lakeKayak'
+      ? createLakeKayak(this.scene, BOAT_TOP_LEVEL_NAME)
+      : createLakeLaunch(this.scene, { name: BOAT_TOP_LEVEL_NAME });
+    this.boatRoot = this.boatModel.root;
+    this.boatRoot.position.copyFrom(position);
+    if (rotation) this.boatRoot.rotationQuaternion = rotation;
+    this.boatMeshes = this.boatRoot.getChildMeshes();
+    for (const mesh of this.boatMeshes) this.shadowGenerator?.addShadowCaster(mesh);
+    this.boatIntersectionFoamFieldCacheKey = null;
+    this.applyObjectScales();
+    this.boatRoot.position.x = position.x;
+    this.boatRoot.position.z = position.z;
+    this.rebuildIntersectionFoamFields();
+    this.updateParameter('boatYOffset', this.parameterState.boatYOffset);
+    this.updateCollisionSimulation();
   }
 
   public updateCamera(x: number, y: number, z: number): void {
     if (!this.camera) return;
     this.camera.position = new Vector3(x, y, z);
-    this.camera.setTarget(Vector3.Zero());
+    this.camera.setTarget(new Vector3(this.getBoatBaseX(), level(this.getBoatBaseZ()), this.getBoatBaseZ()));
   }
 
   public setSpeedBoostActive(active: boolean): void {
@@ -1877,11 +1603,58 @@ export class SigmaWater {
     this.applySpeedBoostState(active);
   }
 
+  public async setSoundEnabled(enabled: boolean): Promise<void> {
+    if (!enabled && !this.lakeAudio) return;
+    const audio = this.lakeAudio ?? new LakeAudio(`${this.config.assetBaseUrl}/lake-sounds.mp3`);
+    this.lakeAudio = audio;
+    try {
+      await audio.setEnabled(enabled);
+    } catch (error) {
+      if (this.lakeAudio === audio) {
+        audio.dispose();
+        this.lakeAudio = null;
+      }
+      throw error;
+    }
+  }
+
+  public setBoatDriving(active: boolean): void {
+      this.boatDriving = active;
+      this.boatDriveThrottle = 0;
+      this.boatDriveSteering = 0;
+      if (!this.camera) return;
+      this.camera.keysUp = active ? [] : [38, 87];
+      this.camera.keysDown = active ? [] : [40, 83];
+      this.camera.keysLeft = active ? [] : [37, 65];
+      this.camera.keysRight = active ? [] : [39, 68];
+      if (active && this.boatRoot) this.camera.setTarget(this.boatRoot.position);
+    }
+
+    public setBoatDriveInput(throttle: number, steering: number): void {
+      this.boatDriveThrottle = Math.max(-1, Math.min(1, throttle));
+      this.boatDriveSteering = Math.max(-1, Math.min(1, steering));
+    }
+
+    private updateBoatDrive(deltaTime: number): void {
+      if (!this.boatDriving || !this.boatRoot) return;
+      const root = this.boatRoot;
+      const oldX = root.position.x, oldZ = root.position.z;
+      const pose = this.boatDrive.update(oldX, oldZ, this.getBoatHeadingYaw(deltaTime, false),
+        this.boatDriveThrottle, this.boatDriveSteering, deltaTime, this.boatModelId === 'lakeKayak');
+      root.position.x = pose.x;
+      root.position.z = pose.z;
+      this.boatHeadingYaw = pose.yaw;
+      if (this.camera) {
+        this.camera.position.x += pose.x - oldX;
+        this.camera.position.z += pose.z - oldZ;
+      }
+  }
+
   public setTopDownView(height: number): void {
     if (!this.camera) return;
     const p = topDownCameraPosition(height);
-    this.camera.position = new Vector3(p.x, p.y, p.z);
-    this.camera.setTarget(Vector3.Zero());
+    this.camera.position = new Vector3(this.getBoatBaseX() + p.x, p.y, this.getBoatBaseZ() + p.z);
+    this.camera.setTarget(new Vector3(this.getBoatBaseX(), level(this.getBoatBaseZ()), this.getBoatBaseZ()));
   }
 
   public resize(): void {
@@ -1894,10 +1667,6 @@ export class SigmaWater {
 
   public getCurrentBoatModel(): BoatModelId {
     return this.boatModelId;
-  }
-
-  public getCurrentIslandModel(): IslandModelId {
-    return this.islandModelId;
   }
 
   public getCurrentEnvironmentMapPath(): string {
@@ -1922,14 +1691,6 @@ export class SigmaWater {
   }
 
   public getDebugParameterValue(key: string): number | undefined {
-    if (key === 'collisionMode') {
-      return this.collisionMode;
-    }
-
-    if (key === 'showProxySpheres') {
-      return this.showProxySpheres ? 1 : 0;
-    }
-
     return this.parameterState[key];
   }
 
@@ -1940,6 +1701,7 @@ export class SigmaWater {
     const deltaTime = Math.max(0, (now - this.lastFrameTimeMs) / 1000);
     this.lastFrameTimeMs = now;
     this.elapsedTime += deltaTime;
+    this.volumetricFog?.setTime(this.elapsedTime);
 
     if (this.isRippleFluxActive()) {
       this.ensureRippleFluxSimulation();
@@ -1948,10 +1710,27 @@ export class SigmaWater {
       this.applyRippleFluxUniforms();
     }
 
+    this.updateBoatDrive(deltaTime);
     this.updateCollisionSimulation();
+    if (this.lakeWake && this.boatRoot) {
+      this.lakeWake.update(deltaTime, this.boatRoot.position.x, this.boatRoot.position.z,
+        this.boatHeadingYaw, this.boatDriving ? this.boatDrive.speed : 0,
+        this.boatDriving ? this.boatDrive.throttle : 0, this.boatModelId === 'lakeKayak');
+      this.shaderRegistry.setUniform('wakeRegion', this.lakeWake.getRegion());
+    }
     this.applyBoatFlotation(deltaTime);
+    this.boatModel?.animate(
+      this.elapsedTime,
+      this.boatDriving ? this.boatDrive.steering : 0,
+      this.boatDriving ? (this.boatModelId === 'lakeKayak' && this.boatDriveThrottle <= 0 ? 0 : this.boatDrive.speed)
+        : Math.sqrt(this.boatRippleVelocity.x ** 2 + this.boatRippleVelocity.z ** 2),
+    );
+    this.updateCollisionSimulation();
     this.shaderRegistry.update(deltaTime);
     this.shaderRegistry.setUniform('time', this.elapsedTime);
+    const sunIntensity = (this.directionalLight?.intensity ?? DEFAULT_DIRECTIONAL_LIGHT) / DEFAULT_DIRECTIONAL_LIGHT;
+    this.shaderRegistry.setUniform('sunColor', [sunIntensity, 0.94 * sunIntensity, 0.8 * sunIntensity]);
+    this.updateLakeCameraState();
     this.applyCollisionUniforms();
 
     if (this.camera) {
@@ -2001,28 +1780,65 @@ export class SigmaWater {
     }
 
     this.updateUnderwaterState(deltaTime);
+    if (this.lakeAudio && this.camera) {
+      const position = this.camera.position;
+      const surface = this.currentShaderName === 'lake'
+        ? this.sampleVisibleLakeWaterHeight(position.x, position.z)
+        : this.sampleWaterSurface(position.x, position.z).height;
+      this.lakeAudio.update({
+        model: this.boatModelId,
+        driving: this.boatDriving,
+        speed: this.boatDriving ? this.boatDrive.speed : 0,
+        throttle: this.boatDrive.throttle,
+        paddling: this.boatDriving && this.boatModelId === 'lakeKayak' && this.boatDriveThrottle > 0,
+        paddlePhase: this.boatModel?.getPaddlePhase?.() ?? 0,
+        underwater: surface !== null && position.y < surface,
+        cameraY: position.y,
+        cameraZ: position.z,
+        waterHeight: surface ?? level(position.z),
+        wind: this.parameterState.windSpeed ?? 0.6,
+      });
+    }
 
   }
 
   public dispose(): void {
     this.applySpeedBoostState(false);
+    this.volumetricFog?.dispose();
+    this.volumetricFog = null;
+    this.ssaoPipeline?.dispose(true);
+    this.ssaoPipeline = null;
+    this.lakeAudio?.dispose();
+    this.lakeAudio = null;
+    this.underwaterPostProcess?.dispose();
+    this.underwaterPostProcess = null;
+    this.lakeWake?.dispose();
+    this.lakeWake = null;
     this.rippleFluxSimulation?.dispose();
     this.rippleFluxSimulation = null;
     this.boatIntersectionFoamTexture?.dispose();
-    this.islandIntersectionFoamTexture?.dispose();
     this.boatIntersectionFoamTexture = null;
-    this.islandIntersectionFoamTexture = null;
-    this.boatCollisionSphere?.dispose();
-    this.islandCollisionSphere?.dispose();
+    this.lakeReflectionDepthRenderer?.dispose();
+    this.lakeReflectionDepthRenderer = null;
+    this.depthRenderer?.dispose();
+    this.depthRenderer = null;
+    this.lakeReflectionTarget?.dispose();
+    this.lakeReflectionTarget = null;
+    this.lakeRefractionTarget?.dispose();
+    this.lakeRefractionTarget = null;
+    this.lakeSurfaceAtlas?.dispose();
+    this.lakeSurfaceAtlas = null;
+    this.lakeSurfaceAtlasData = null;
+    this.reflectionCamera?.dispose();
+    this.reflectionCamera = null;
+    this.boatModel?.dispose();
+    this.boatModel = null;
     this.skyboxMesh?.dispose();
     this.skyboxMesh = null;
     this.scene?.environmentTexture?.dispose();
-    this.disposeModelNodes(this.boatModelNodes);
-    this.disposeModelNodes(this.islandModelNodes);
-    this.boatCollisionSphere = null;
-    this.islandCollisionSphere = null;
     this.canvas.removeEventListener('pointerdown', this.handleCanvasPointerDown);
     this.canvas.removeEventListener('pointermove', this.handleCanvasPointerMove);
+    this.canvas.removeEventListener('wheel', this.handleCanvasWheel);
     window.removeEventListener('pointerup', this.handleCanvasPointerUp);
     window.removeEventListener('pointercancel', this.handleCanvasPointerUp);
     window.removeEventListener('resize', this.handleResize);

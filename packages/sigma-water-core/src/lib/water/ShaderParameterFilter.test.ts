@@ -25,7 +25,6 @@ describe('ShaderParameterFilter', () => {
     expect(filteredToLake).toEqual({
       waveAmplitude: 1.7,
       foamIntensity: 0.9,
-      depthFadeDistance: 1.2,
       cameraHeight: 55,
     });
   });

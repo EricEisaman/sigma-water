@@ -1,6 +1,10 @@
-export type BoatModelId = 'divingBoat' | 'zodiacBoat';
+export type BoatModelId = 'lakeLaunch' | 'lakeKayak';
 export type IslandModelId = 'boathouseIsland' | 'lighthouseIsland';
-export type LegacyBoatModelId = 'fishingBoat';
+export type LegacyBoatModelId = 'divingBoat' | 'zodiacBoat' | 'fishingBoat';
+
+export function getDefaultBoatYOffset(model: BoatModelId): number {
+  return model === 'lakeKayak' ? 0.28 : 0.05;
+}
 
 export interface ObjectModelOption<T extends string> {
   id: T;
@@ -8,8 +12,8 @@ export interface ObjectModelOption<T extends string> {
 }
 
 export const BOAT_MODEL_OPTIONS: readonly ObjectModelOption<BoatModelId>[] = [
-  { id: 'divingBoat', label: 'Fishing Boat' },
-  { id: 'zodiacBoat', label: 'Zodiac Boat' },
+  { id: 'lakeLaunch', label: 'Cedar Runabout' },
+  { id: 'lakeKayak', label: 'Kayak and Paddler' },
 ] as const;
 
 export const ISLAND_MODEL_OPTIONS: readonly ObjectModelOption<IslandModelId>[] = [
@@ -18,7 +22,7 @@ export const ISLAND_MODEL_OPTIONS: readonly ObjectModelOption<IslandModelId>[] =
 ] as const;
 
 export function isBoatModelId(value: string): value is BoatModelId {
-  return value === 'divingBoat' || value === 'zodiacBoat';
+  return value === 'lakeLaunch' || value === 'lakeKayak';
 }
 
 export function normalizeBoatModelId(value: string): BoatModelId | null {
@@ -26,9 +30,8 @@ export function normalizeBoatModelId(value: string): BoatModelId | null {
     return value;
   }
 
-  // Backward compatibility for older shared links/local state.
-  if (value === 'fishingBoat') {
-    return 'divingBoat';
+  if (value === 'divingBoat' || value === 'zodiacBoat' || value === 'fishingBoat') {
+    return 'lakeLaunch';
   }
 
   return null;

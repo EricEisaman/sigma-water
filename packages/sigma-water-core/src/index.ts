@@ -18,6 +18,7 @@ export {
   type ShaderContractLanguage,
 } from './lib/water/ShaderParameterFilter';
 export { SigmaWater, DEFAULT_AMBIENT_LIGHT, DEFAULT_DIRECTIONAL_LIGHT } from './lib/SigmaWater';
+export { DEFAULT_VOLUMETRIC_FOG } from './lib/lake/VolumetricFog';
 export { type SigmaWaterConfig } from './lib/SigmaWater';
 export { type IWaterMesh, type IWaterMeshConfig } from './lib/water/WaterMeshFactory';
 export { RippleFluxSimulation } from './lib/water/RippleFluxSimulation';

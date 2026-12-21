@@ -11,6 +11,13 @@ test('fog controls update the volumetric effect and restore the original scene f
   const water = new SigmaWater({} as HTMLCanvasElement);
   Object.assign(water, { scene, volumetricFog: { update } });
 
+  water.updateParameter('volumetricFogDensity', 0.012);
+  expect(scene.fogMode).toBe(Scene.FOGMODE_NONE);
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({
+    enabled: true, density: 0.012, noiseSeed: 4522, noiseIntensity: 0.25,
+    color: expect.objectContaining({ r: 0.4, g: 0.4, b: 0.4 }),
+  }));
+
   water.updateParameter('volumetricFogDensity', 0.02);
   water.updateParameter('volumetricFogNoiseSeed', 37);
   water.updateParameter('volumetricFogNoiseIntensity', 0.8);
@@ -43,6 +50,13 @@ test('fog binds its animated time, height, and medium settings', () => {
     setVector3: vi.fn(), setColor3: vi.fn(), setFloat: vi.fn(),
   };
   try {
+    Reflect.get(fog, 'postProcess').onApplyObservable.notifyObservers(effect);
+    expect(effect.setFloat).toHaveBeenCalledWith('fogEnabled', 1);
+    expect(effect.setFloat).toHaveBeenCalledWith('fogDensity', 0.012);
+    expect(effect.setFloat).toHaveBeenCalledWith('noiseSeed', 4522);
+    expect(effect.setColor3).toHaveBeenCalledWith('fogColor', expect.objectContaining({ r: 0.4, g: 0.4, b: 0.4 }));
+    effect.setFloat.mockClear();
+
     fog.update({ enabled: true, density: 0.02, noiseSeed: 37, noiseIntensity: 0.8, color: Color3.White() });
     fog.setTime(12);
     Reflect.get(fog, 'postProcess').onApplyObservable.notifyObservers(effect);

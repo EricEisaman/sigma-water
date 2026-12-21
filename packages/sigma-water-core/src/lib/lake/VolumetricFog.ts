@@ -1,6 +1,14 @@
 import { Color3, Effect, FreeCamera, Matrix, PostProcess, RenderTargetTexture, Texture } from '@babylonjs/core';
 import fragmentShader from './volumetricFog.fragment.glsl?raw';
 
+export const DEFAULT_VOLUMETRIC_FOG = {
+  enabled: true,
+  density: 0.012,
+  noiseSeed: 4522,
+  noiseIntensity: 0.25,
+  color: [0.4, 0.4, 0.4],
+} as const;
+
 export interface VolumetricFogSettings {
   enabled: boolean;
   density: number;
@@ -14,8 +22,8 @@ export class VolumetricFog {
   private readonly inverseView = Matrix.Identity();
   private time = 0;
   private settings: VolumetricFogSettings = {
-    enabled: false, density: 0.02, noiseSeed: 1, noiseIntensity: 0.65,
-    color: new Color3(0.6706, 0.749, 0.8549),
+    ...DEFAULT_VOLUMETRIC_FOG,
+    color: new Color3(...DEFAULT_VOLUMETRIC_FOG.color),
   };
 
   constructor(private readonly camera: FreeCamera, depth: RenderTargetTexture, private readonly height: number) {

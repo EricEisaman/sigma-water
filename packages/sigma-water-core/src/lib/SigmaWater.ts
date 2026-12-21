@@ -53,7 +53,7 @@ import { LakeWake } from './lake/LakeWake';
 import { sampleLakeWaterMeshHeight } from './lake/LakeWaterMesh';
 import { UnderwaterPostProcess } from './lake/UnderwaterPostProcess';
 import { LakeAudio } from './lake/LakeAudio';
-import { VolumetricFog } from './lake/VolumetricFog';
+import { DEFAULT_VOLUMETRIC_FOG, VolumetricFog } from './lake/VolumetricFog';
 
 export interface SigmaWaterConfig {
   assetBaseUrl?: string;
@@ -68,7 +68,7 @@ const BOAT_TOP_LEVEL_NAME = `boat_${BOAT_INSTANCE_NUMBER}`;
 const DEFAULT_BOAT_X = 11.2;
 const DEFAULT_BOAT_Z = 168.2;
 const LAKE_LEVEL = level(DEFAULT_BOAT_Z);
-export const DEFAULT_AMBIENT_LIGHT = 0.85;
+export const DEFAULT_AMBIENT_LIGHT = 0.45;
 export const DEFAULT_DIRECTIONAL_LIGHT = 4.4;
 
 export class SigmaWater {
@@ -235,7 +235,7 @@ export class SigmaWater {
     
     this.scene = new Scene(this.engine);
     this.scene.clearColor = new Color4(0.7686, 0.8549, 0.9176, 1.0);
-    this.scene.fogMode = Scene.FOGMODE_EXP2;
+    this.scene.fogMode = Scene.FOGMODE_NONE;
     this.scene.fogColor = new Color3(0.6706, 0.749, 0.8549);
     this.scene.fogDensity = 0.00388;
     
@@ -306,7 +306,7 @@ export class SigmaWater {
     
     this.camera = new FreeCamera('camera', new Vector3(
       DEFAULT_BOAT_X + Math.cos(225 * Math.PI / 180) * 12,
-      -1,
+      -3,
       DEFAULT_BOAT_Z + Math.sin(225 * Math.PI / 180) * 12,
     ), this.scene);
     this.camera.setTarget(new Vector3(DEFAULT_BOAT_X, LAKE_LEVEL, DEFAULT_BOAT_Z));
@@ -1430,18 +1430,18 @@ export class SigmaWater {
     if (key.startsWith('volumetricFog')) {
       if (!Number.isFinite(value)) throw new Error('Fog settings must be finite numbers');
       this.parameterState[key] = value;
-      const enabled = (this.parameterState.volumetricFogEnabled ?? 0) >= 0.5;
+      const enabled = (this.parameterState.volumetricFogEnabled ?? Number(DEFAULT_VOLUMETRIC_FOG.enabled)) >= 0.5;
       if (this.scene) this.scene.fogMode = enabled ? Scene.FOGMODE_NONE : Scene.FOGMODE_EXP2;
       const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
       this.volumetricFog?.update({
         enabled,
-        density: clamp(this.parameterState.volumetricFogDensity ?? 0.02, 0, 0.1),
-        noiseSeed: clamp(this.parameterState.volumetricFogNoiseSeed ?? 1, 0, 9999),
-        noiseIntensity: clamp(this.parameterState.volumetricFogNoiseIntensity ?? 0.65, 0, 1),
+        density: clamp(this.parameterState.volumetricFogDensity ?? DEFAULT_VOLUMETRIC_FOG.density, 0, 0.1),
+        noiseSeed: clamp(this.parameterState.volumetricFogNoiseSeed ?? DEFAULT_VOLUMETRIC_FOG.noiseSeed, 0, 9999),
+        noiseIntensity: clamp(this.parameterState.volumetricFogNoiseIntensity ?? DEFAULT_VOLUMETRIC_FOG.noiseIntensity, 0, 1),
         color: new Color3(
-          clamp(this.parameterState.volumetricFogColorR ?? 0.6706, 0, 1),
-          clamp(this.parameterState.volumetricFogColorG ?? 0.749, 0, 1),
-          clamp(this.parameterState.volumetricFogColorB ?? 0.8549, 0, 1),
+          clamp(this.parameterState.volumetricFogColorR ?? DEFAULT_VOLUMETRIC_FOG.color[0], 0, 1),
+          clamp(this.parameterState.volumetricFogColorG ?? DEFAULT_VOLUMETRIC_FOG.color[1], 0, 1),
+          clamp(this.parameterState.volumetricFogColorB ?? DEFAULT_VOLUMETRIC_FOG.color[2], 0, 1),
         ),
       });
       return;

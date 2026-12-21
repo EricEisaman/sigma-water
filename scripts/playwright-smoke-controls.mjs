@@ -42,12 +42,15 @@ async function run() {
     const currentWaveAmplitude = await page.evaluate(() => new URLSearchParams(window.location.search).get('wa'));
     assert(currentWaveAmplitude === '1.8', `Expected URL wa=1.8 after keeping saved settings, got ${currentWaveAmplitude}`);
 
-    // Smoke test collapse -> compact chip -> reopen flow.
+    // The compact chip is shown by default; open, close, and reopen the panel.
+    const openControlsChip = page.locator('button[aria-label="Open controls"]');
+    await openControlsChip.waitFor({ state: 'visible', timeout: 10000 });
+    await openControlsChip.click();
+
     const closeControlsButton = page.locator('button[title="Close controls"]');
     await closeControlsButton.waitFor({ state: 'visible', timeout: 10000 });
     await closeControlsButton.click();
 
-    const openControlsChip = page.locator('button[aria-label="Open controls"]');
     await openControlsChip.waitFor({ state: 'visible', timeout: 10000 });
     await openControlsChip.click();
 

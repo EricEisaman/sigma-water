@@ -17,27 +17,31 @@ import { RotateCcw, Settings2, Eye, Wind, Boxes, Menu, X, Share2, Link2 } from '
 import { orbitCameraPosition } from '@/lib/cameraOrbit';
 import { 
   BOAT_MODEL_OPTIONS,
-  ISLAND_MODEL_OPTIONS,
+  DEFAULT_AMBIENT_LIGHT,
+  DEFAULT_DIRECTIONAL_LIGHT,
+  DEFAULT_VOLUMETRIC_FOG,
+  getDefaultBoatYOffset,
   type BoatModelId,
-  type IslandModelId,
   normalizeBoatModelId,
+  getSupportedShaderControlKeys,
+  type ShaderContractLanguage,
   ShaderControlKey,
   WaterType, 
   WATER_TYPES, 
-  parseWaterType, 
-  serializeWaterType,
+  parseWaterTypeId, 
+  serializeWaterTypeId,
   getWaterTypeById 
 } from '@sigma-water/core';
 
 interface WaterControlsProps {
-  onParameterChange: (key: string, value: number) => void;
+  onParameterChange: (key: string, value: number) => boolean | void;
   onCameraChange: (x: number, y: number, z: number) => void;
   onTopDownView: () => void;
   onShaderChange?: (waterType: WaterType) => void;
   onSkyPresetChange?: (skyPresetFile: string) => void;
   onBoatModelChange?: (modelId: BoatModelId) => void;
-  onIslandModelChange?: (modelId: IslandModelId) => void;
-  onCollisionModeChange?: (mode: number) => void;
+  renderer?: 'webgpu' | 'webgl' | 'unknown';
+  shaderLanguage?: ShaderContractLanguage | 'unknown';
 }
 
 const SKY_PRESET_OPTIONS = [
@@ -60,6 +64,10 @@ type ControlValues = {
   waterMeshScale: number;
   waveAmplitude: number;
   waveFrequency: number;
+  waterColorR: number;
+  waterColorG: number;
+  waterColorB: number;
+  waterColorA: number;
   rippleRadius: number;
   rippleStrength: number;
   rippleDamping: number;
@@ -83,6 +91,17 @@ type ControlValues = {
   intersectionFoamNoise: number;
   intersectionFoamVerticalRange: number;
   underwaterEnabled: number;
+  ssaoEnabled: number;
+  ssaoAmount: number;
+  ambientLightIntensity: number;
+  directionalLightIntensity: number;
+  volumetricFogEnabled: number;
+  volumetricFogDensity: number;
+  volumetricFogNoiseSeed: number;
+  volumetricFogNoiseIntensity: number;
+  volumetricFogColorR: number;
+  volumetricFogColorG: number;
+  volumetricFogColorB: number;
   underwaterTransitionDepth: number;
   underwaterFogDensity: number;
   underwaterHorizonMix: number;
@@ -111,15 +130,6 @@ type ControlValues = {
   boatZ: number;
   boatScale: number;
   boatYOffset: number;
-  islandModel: IslandModelId;
-  islandX: number;
-  islandZ: number;
-  islandScale: number;
-  islandYOffset: number;
-  islandShorelineBandWidth: number;
-  islandShorelineFoamGain: number;
-  collisionMode: number;
-  showProxySpheres: number;
   cameraDistance: number;
   cameraHeight: number;
   cameraAngle: number;
@@ -132,6 +142,10 @@ const DEFAULT_VALUES: ControlValues = {
   waterMeshScale: 1.0,
   waveAmplitude: 1.8,
   waveFrequency: 1.2,
+  waterColorR: 0.17,
+  waterColorG: 0.84,
+  waterColorB: 0.73,
+  waterColorA: 0.85,
   rippleRadius: 3.2,
   rippleStrength: 0.35,
   rippleDamping: 0.965,
@@ -142,8 +156,8 @@ const DEFAULT_VALUES: ControlValues = {
   windSpeed: 0.6,
   crestFoamEnabled: 1,
   crestFoamThreshold: 0.45,
-  foamIntensity: 0.7,
-  foamWidth: 1.0,
+  foamIntensity: 0.6,
+  foamWidth: 2.1,
   foamNoiseFactor: 0.45,
   foamCellScale: 0.115,
   foamShredSlope: 0.56,
@@ -155,6 +169,17 @@ const DEFAULT_VALUES: ControlValues = {
   intersectionFoamNoise: 0.45,
   intersectionFoamVerticalRange: 1.8,
   underwaterEnabled: 1,
+  ssaoEnabled: 0,
+  ssaoAmount: 0.8,
+  ambientLightIntensity: DEFAULT_AMBIENT_LIGHT,
+  directionalLightIntensity: DEFAULT_DIRECTIONAL_LIGHT,
+  volumetricFogEnabled: Number(DEFAULT_VOLUMETRIC_FOG.enabled),
+  volumetricFogDensity: DEFAULT_VOLUMETRIC_FOG.density,
+  volumetricFogNoiseSeed: DEFAULT_VOLUMETRIC_FOG.noiseSeed,
+  volumetricFogNoiseIntensity: DEFAULT_VOLUMETRIC_FOG.noiseIntensity,
+  volumetricFogColorR: DEFAULT_VOLUMETRIC_FOG.color[0],
+  volumetricFogColorG: DEFAULT_VOLUMETRIC_FOG.color[1],
+  volumetricFogColorB: DEFAULT_VOLUMETRIC_FOG.color[2],
   underwaterTransitionDepth: 8,
   underwaterFogDensity: 0.32,
   underwaterHorizonMix: 0.38,
@@ -176,32 +201,27 @@ const DEFAULT_VALUES: ControlValues = {
   normalDistanceFalloff: 0.03,
   depthFadeDistance: 1.15,
   depthFadeExponent: 1.65,
-  specularIntensity: 1.0,
+  specularIntensity: 1.3,
   skyPresetFile: 'citrus_orchard_road_puresky_1k.exr',
-  boatModel: 'divingBoat',
-  boatX: -12,
-  boatZ: -24,
+  boatModel: 'lakeLaunch',
+  boatX: 11.2,
+  boatZ: 168.2,
   boatScale: 1,
-  boatYOffset: 0.4,
-  islandModel: 'boathouseIsland',
-  islandX: 22,
-  islandZ: 10,
-  islandScale: 1,
-  islandYOffset: 0,
-  islandShorelineBandWidth: 0.28,
-  islandShorelineFoamGain: 1.0,
-  collisionMode: 0,
-  showProxySpheres: 0,
-  cameraDistance: 100,
-  cameraHeight: 50,
-  cameraAngle: 0,
-  waterType: { type: 'gerstnerWaves' },
+  boatYOffset: getDefaultBoatYOffset('lakeLaunch'),
+  cameraDistance: 12,
+  cameraHeight: -3,
+  cameraAngle: 225,
+  waterType: 'lake',
 };
 
 const PARAM_KEYS: Record<keyof ControlValues, string> = {
   waterMeshScale: 'wms',
   waveAmplitude: 'wa',
   waveFrequency: 'wf',
+  waterColorR: 'wcr',
+  waterColorG: 'wcg',
+  waterColorB: 'wcb',
+  waterColorA: 'wca',
   rippleRadius: 'rr',
   rippleStrength: 'rs',
   rippleDamping: 'rd',
@@ -225,6 +245,17 @@ const PARAM_KEYS: Record<keyof ControlValues, string> = {
   intersectionFoamNoise: 'ifn',
   intersectionFoamVerticalRange: 'ifv',
   underwaterEnabled: 'uwe',
+  ssaoEnabled: 'sao',
+  ssaoAmount: 'saa',
+  ambientLightIntensity: 'ali',
+  directionalLightIntensity: 'dli',
+  volumetricFogEnabled: 'vfe',
+  volumetricFogDensity: 'vfd',
+  volumetricFogNoiseSeed: 'vfs',
+  volumetricFogNoiseIntensity: 'vfi',
+  volumetricFogColorR: 'vfr',
+  volumetricFogColorG: 'vfg',
+  volumetricFogColorB: 'vfb',
   underwaterTransitionDepth: 'utd',
   underwaterFogDensity: 'ufd',
   underwaterHorizonMix: 'uhm',
@@ -253,15 +284,6 @@ const PARAM_KEYS: Record<keyof ControlValues, string> = {
   boatZ: 'bz',
   boatScale: 'bs',
   boatYOffset: 'by',
-  islandModel: 'im',
-  islandX: 'ix',
-  islandZ: 'iz',
-  islandScale: 'is',
-  islandYOffset: 'iy',
-  islandShorelineBandWidth: 'isb',
-  islandShorelineFoamGain: 'isg',
-  collisionMode: 'cm',
-  showProxySpheres: 'ps',
   cameraDistance: 'cd',
   cameraHeight: 'ch',
   cameraAngle: 'ca',
@@ -284,22 +306,15 @@ function parseControlValue(key: keyof ControlValues, sourceVal: unknown): Contro
   if (sourceVal === undefined || sourceVal === null) return undefined;
 
   if (key === 'waterType') {
-    const typeStr =
-      typeof sourceVal === 'object' && sourceVal !== null && 'type' in sourceVal
-        ? String((sourceVal as { type: unknown }).type)
-        : String(sourceVal);
-    return parseWaterType(typeStr);
+    const typeStr = typeof sourceVal === 'string' ? sourceVal : String(sourceVal);
+    return parseWaterTypeId(typeStr);
   }
 
   if (key === 'boatModel') {
     if (typeof sourceVal === 'string') {
-      return normalizeBoatModelId(sourceVal) ?? 'divingBoat';
+      return normalizeBoatModelId(sourceVal) ?? 'lakeLaunch';
     }
-    return 'divingBoat';
-  }
-
-  if (key === 'islandModel') {
-    return sourceVal === 'lighthouseIsland' ? 'lighthouseIsland' : 'boathouseIsland';
+    return 'lakeLaunch';
   }
 
   if (key === 'skyPresetFile') {
@@ -332,6 +347,23 @@ function buildControlValues(
     }
   });
 
+  const offsetSource = preferUrlParams
+    ? (params.get(PARAM_KEYS.boatYOffset) ?? stored.boatYOffset)
+    : (stored.boatYOffset ?? params.get(PARAM_KEYS.boatYOffset));
+  if (parseControlValue('boatYOffset', offsetSource) === undefined) {
+    next.boatYOffset = getDefaultBoatYOffset(next.boatModel);
+  }
+
+  if (next.boatX === -12 && next.boatZ === -24) {
+    next.boatX = DEFAULT_VALUES.boatX;
+    next.boatZ = DEFAULT_VALUES.boatZ;
+    if (next.cameraDistance === 100 && next.cameraHeight === 50 && next.cameraAngle === 0) {
+      next.cameraDistance = DEFAULT_VALUES.cameraDistance;
+      next.cameraHeight = DEFAULT_VALUES.cameraHeight;
+      next.cameraAngle = DEFAULT_VALUES.cameraAngle;
+    }
+  }
+
   return next;
 }
 
@@ -347,16 +379,18 @@ function buildSearchParamsFromValues(values: ControlValues, cleanOnly = false): 
   CONTROL_KEYS.forEach((key) => {
     if (cleanOnly) {
       if (key === 'waterType') {
-        if (serializeWaterType(values[key]) === serializeWaterType(DEFAULT_VALUES[key])) {
+        if (serializeWaterTypeId(values[key]) === serializeWaterTypeId(DEFAULT_VALUES[key])) {
           return;
         }
+      } else if (key === 'boatYOffset') {
+        if (values.boatYOffset === getDefaultBoatYOffset(values.boatModel)) return;
       } else if (values[key] === DEFAULT_VALUES[key]) {
         return;
       }
     }
 
     if (key === 'waterType') {
-      params.set(PARAM_KEYS[key], serializeWaterType(values[key]));
+      params.set(PARAM_KEYS[key], serializeWaterTypeId(values[key]));
       return;
     }
     params.set(PARAM_KEYS[key], String(values[key]));
@@ -367,7 +401,7 @@ function buildSearchParamsFromValues(values: ControlValues, cleanOnly = false): 
 function areControlValuesEqual(a: ControlValues, b: ControlValues): boolean {
   return CONTROL_KEYS.every((key) => {
     if (key === 'waterType') {
-      return serializeWaterType(a[key]) === serializeWaterType(b[key]);
+      return serializeWaterTypeId(a[key]) === serializeWaterTypeId(b[key]);
     }
     return a[key] === b[key];
   });
@@ -393,6 +427,18 @@ function getStartupSettingsResolution(): StartupSettingsResolution {
     stored = {};
     hasStoredValues = false;
   }
+
+  const previousDefaultColor =
+    (stored.waterColorR === 0.9 && stored.waterColorG === 0.97 && stored.waterColorB === 1)
+    || (stored.waterColorR === 0.72 && stored.waterColorG === 0.78 && stored.waterColorB === 0.8)
+    || (stored.waterColorR === 0.42 && stored.waterColorG === 0.62 && stored.waterColorB === 0.48)
+    || (stored.waterColorR === 0.24 && stored.waterColorG === 0.4 && stored.waterColorB === 0.28);
+  if (previousDefaultColor) {
+    stored.waterColorR = DEFAULT_VALUES.waterColorR;
+    stored.waterColorG = DEFAULT_VALUES.waterColorG;
+    stored.waterColorB = DEFAULT_VALUES.waterColorB;
+  }
+  if (stored.specularIntensity === 1) stored.specularIntensity = DEFAULT_VALUES.specularIntensity;
 
   const params = new URLSearchParams(window.location.search);
   const urlHasSettings = hasRecognizedUrlParams(params);
@@ -426,7 +472,7 @@ function getStartupSettingsResolution(): StartupSettingsResolution {
   };
 }
 
-export function WaterControls({ onParameterChange, onCameraChange, onTopDownView, onShaderChange, onSkyPresetChange, onBoatModelChange, onIslandModelChange, onCollisionModeChange }: WaterControlsProps) {
+export function WaterControls({ onParameterChange, onCameraChange, onTopDownView, onShaderChange, onSkyPresetChange, onBoatModelChange, renderer = 'unknown', shaderLanguage }: WaterControlsProps) {
   const startupResolution = useState<StartupSettingsResolution>(() => getStartupSettingsResolution())[0];
   const initialValues = startupResolution.initialValues;
 
@@ -435,6 +481,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   // Wave parameters
   const [waveAmplitude, setWaveAmplitude] = useState(initialValues.waveAmplitude);
   const [waveFrequency, setWaveFrequency] = useState(initialValues.waveFrequency);
+  const [waterColorR, setWaterColorR] = useState(initialValues.waterColorR);
+  const [waterColorG, setWaterColorG] = useState(initialValues.waterColorG);
+  const [waterColorB, setWaterColorB] = useState(initialValues.waterColorB);
+  const [waterColorA, setWaterColorA] = useState(initialValues.waterColorA);
   const [rippleRadius, setRippleRadius] = useState(initialValues.rippleRadius);
   const [rippleStrength, setRippleStrength] = useState(initialValues.rippleStrength);
   const [rippleDamping, setRippleDamping] = useState(initialValues.rippleDamping);
@@ -460,6 +510,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   const [intersectionFoamNoise, setIntersectionFoamNoise] = useState(initialValues.intersectionFoamNoise);
   const [intersectionFoamVerticalRange, setIntersectionFoamVerticalRange] = useState(initialValues.intersectionFoamVerticalRange);
   const [underwaterEnabled, setUnderwaterEnabled] = useState(initialValues.underwaterEnabled);
+  const [ssaoEnabled, setSsaoEnabled] = useState(initialValues.ssaoEnabled);
+  const [ssaoAmount, setSsaoAmount] = useState(initialValues.ssaoAmount);
+  const [ambientLightIntensity, setAmbientLightIntensity] = useState(initialValues.ambientLightIntensity);
+  const [directionalLightIntensity, setDirectionalLightIntensity] = useState(initialValues.directionalLightIntensity);
+  const [volumetricFogEnabled, setVolumetricFogEnabled] = useState(initialValues.volumetricFogEnabled);
+  const [volumetricFogDensity, setVolumetricFogDensity] = useState(initialValues.volumetricFogDensity);
+  const [volumetricFogNoiseSeed, setVolumetricFogNoiseSeed] = useState(initialValues.volumetricFogNoiseSeed);
+  const [volumetricFogNoiseIntensity, setVolumetricFogNoiseIntensity] = useState(initialValues.volumetricFogNoiseIntensity);
+  const [volumetricFogColorR, setVolumetricFogColorR] = useState(initialValues.volumetricFogColorR);
+  const [volumetricFogColorG, setVolumetricFogColorG] = useState(initialValues.volumetricFogColorG);
+  const [volumetricFogColorB, setVolumetricFogColorB] = useState(initialValues.volumetricFogColorB);
   const [underwaterTransitionDepth, setUnderwaterTransitionDepth] = useState(initialValues.underwaterTransitionDepth);
   const [underwaterFogDensity, setUnderwaterFogDensity] = useState(initialValues.underwaterFogDensity);
   const [underwaterHorizonMix, setUnderwaterHorizonMix] = useState(initialValues.underwaterHorizonMix);
@@ -490,15 +551,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   const [boatZ, setBoatZ] = useState(initialValues.boatZ);
   const [boatScale, setBoatScale] = useState(initialValues.boatScale);
   const [boatYOffset, setBoatYOffset] = useState(initialValues.boatYOffset);
-  const [islandModel, setIslandModel] = useState(initialValues.islandModel);
-  const [islandX, setIslandX] = useState(initialValues.islandX);
-  const [islandZ, setIslandZ] = useState(initialValues.islandZ);
-  const [islandScale, setIslandScale] = useState(initialValues.islandScale);
-  const [islandYOffset, setIslandYOffset] = useState(initialValues.islandYOffset);
-  const [islandShorelineBandWidth, setIslandShorelineBandWidth] = useState(initialValues.islandShorelineBandWidth);
-  const [islandShorelineFoamGain, setIslandShorelineFoamGain] = useState(initialValues.islandShorelineFoamGain);
-  const [collisionMode, setCollisionMode] = useState(initialValues.collisionMode);
-  const [showProxySpheres, setShowProxySpheres] = useState(initialValues.showProxySpheres);
 
   // Camera
   const [cameraDistance, setCameraDistance] = useState(initialValues.cameraDistance);
@@ -512,7 +564,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
 
   // UI state
   const [expandedSection, setExpandedSection] = useState<'waves' | 'effects' | 'objects' | 'camera' | 'waterType' | 'waterMesh' | null>('waves');
-  const [isPanelCollapsed, setIsPanelCollapsed] = useState(false);
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(true);
   const [pendingStartupConflict, setPendingStartupConflict] = useState<StartupSettingsConflict | null>(startupResolution.conflict);
   const [isStartupResolved, setIsStartupResolved] = useState(startupResolution.conflict === null);
   const skipNextLocalStorageWriteRef = useRef(false);
@@ -531,6 +583,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setWaterMeshScale(values.waterMeshScale);
     setWaveAmplitude(values.waveAmplitude);
     setWaveFrequency(values.waveFrequency);
+    setWaterColorR(values.waterColorR);
+    setWaterColorG(values.waterColorG);
+    setWaterColorB(values.waterColorB);
+    setWaterColorA(values.waterColorA);
     setRippleRadius(values.rippleRadius);
     setRippleStrength(values.rippleStrength);
     setRippleDamping(values.rippleDamping);
@@ -554,6 +610,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setIntersectionFoamNoise(values.intersectionFoamNoise);
     setIntersectionFoamVerticalRange(values.intersectionFoamVerticalRange);
     setUnderwaterEnabled(values.underwaterEnabled);
+    setSsaoEnabled(values.ssaoEnabled);
+    setSsaoAmount(values.ssaoAmount);
+    setAmbientLightIntensity(values.ambientLightIntensity);
+    setDirectionalLightIntensity(values.directionalLightIntensity);
+    setVolumetricFogEnabled(values.volumetricFogEnabled);
+    setVolumetricFogDensity(values.volumetricFogDensity);
+    setVolumetricFogNoiseSeed(values.volumetricFogNoiseSeed);
+    setVolumetricFogNoiseIntensity(values.volumetricFogNoiseIntensity);
+    setVolumetricFogColorR(values.volumetricFogColorR);
+    setVolumetricFogColorG(values.volumetricFogColorG);
+    setVolumetricFogColorB(values.volumetricFogColorB);
     setUnderwaterTransitionDepth(values.underwaterTransitionDepth);
     setUnderwaterFogDensity(values.underwaterFogDensity);
     setUnderwaterHorizonMix(values.underwaterHorizonMix);
@@ -582,15 +649,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setBoatZ(values.boatZ);
     setBoatScale(values.boatScale);
     setBoatYOffset(values.boatYOffset);
-    setIslandModel(values.islandModel);
-    setIslandX(values.islandX);
-    setIslandZ(values.islandZ);
-    setIslandScale(values.islandScale);
-    setIslandYOffset(values.islandYOffset);
-    setIslandShorelineBandWidth(values.islandShorelineBandWidth);
-    setIslandShorelineFoamGain(values.islandShorelineFoamGain);
-    setCollisionMode(values.collisionMode);
-    setShowProxySpheres(values.showProxySpheres);
     setCameraDistance(values.cameraDistance);
     setCameraHeight(values.cameraHeight);
     setCameraAngle(values.cameraAngle);
@@ -657,6 +715,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     onParameterChange('waterMeshScale', values.waterMeshScale);
     onParameterChange('waveAmplitude', values.waveAmplitude);
     onParameterChange('waveFrequency', values.waveFrequency);
+    onParameterChange('waterColorR', values.waterColorR);
+    onParameterChange('waterColorG', values.waterColorG);
+    onParameterChange('waterColorB', values.waterColorB);
+    onParameterChange('waterColorA', values.waterColorA);
     onParameterChange('rippleRadius', values.rippleRadius);
     onParameterChange('rippleStrength', values.rippleStrength);
     onParameterChange('rippleDamping', values.rippleDamping);
@@ -680,6 +742,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     onParameterChange('intersectionFoamNoise', values.intersectionFoamNoise);
     onParameterChange('intersectionFoamVerticalRange', values.intersectionFoamVerticalRange);
     onParameterChange('underwaterEnabled', values.underwaterEnabled);
+    onParameterChange('ssaoAmount', values.ssaoAmount);
+    if (onParameterChange('ssaoEnabled', values.ssaoEnabled) === false) setSsaoEnabled(0);
+    onParameterChange('ambientLightIntensity', values.ambientLightIntensity);
+    onParameterChange('directionalLightIntensity', values.directionalLightIntensity);
+    onParameterChange('volumetricFogDensity', values.volumetricFogDensity);
+    onParameterChange('volumetricFogNoiseSeed', values.volumetricFogNoiseSeed);
+    onParameterChange('volumetricFogNoiseIntensity', values.volumetricFogNoiseIntensity);
+    onParameterChange('volumetricFogColorR', values.volumetricFogColorR);
+    onParameterChange('volumetricFogColorG', values.volumetricFogColorG);
+    onParameterChange('volumetricFogColorB', values.volumetricFogColorB);
+    onParameterChange('volumetricFogEnabled', values.volumetricFogEnabled);
     onParameterChange('underwaterTransitionDepth', values.underwaterTransitionDepth);
     onParameterChange('underwaterFogDensity', values.underwaterFogDensity);
     onParameterChange('underwaterHorizonMix', values.underwaterHorizonMix);
@@ -708,26 +781,16 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     onParameterChange('boatZ', values.boatZ);
     onParameterChange('boatScale', values.boatScale);
     onParameterChange('boatYOffset', values.boatYOffset);
-    onIslandModelChange?.(values.islandModel);
-    onParameterChange('islandX', values.islandX);
-    onParameterChange('islandZ', values.islandZ);
-    onParameterChange('islandScale', values.islandScale);
-    onParameterChange('islandYOffset', values.islandYOffset);
-    onParameterChange('islandShorelineBandWidth', values.islandShorelineBandWidth);
-    onParameterChange('islandShorelineFoamGain', values.islandShorelineFoamGain);
-    onParameterChange('collisionMode', values.collisionMode);
-    onCollisionModeChange?.(values.collisionMode);
-    onParameterChange('showProxySpheres', values.showProxySpheres);
     onShaderChange?.(values.waterType);
 
     const position = orbitCameraPosition(
-      { x: values.islandX, z: values.islandZ },
+      { x: values.boatX, z: values.boatZ },
       values.cameraAngle,
       values.cameraDistance,
       values.cameraHeight
     );
     onCameraChange(position.x, position.y, position.z);
-  }, [onParameterChange, onSkyPresetChange, onBoatModelChange, onIslandModelChange, onCollisionModeChange, onShaderChange, onCameraChange]);
+  }, [onParameterChange, onSkyPresetChange, onBoatModelChange, onShaderChange, onCameraChange]);
 
   const handleKeepSavedSettings = useCallback(() => {
     if (pendingStartupConflict) {
@@ -752,6 +815,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     waterMeshScale,
     waveAmplitude,
     waveFrequency,
+    waterColorR,
+    waterColorG,
+    waterColorB,
+    waterColorA,
     rippleRadius,
     rippleStrength,
     rippleDamping,
@@ -775,6 +842,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     intersectionFoamNoise,
     intersectionFoamVerticalRange,
     underwaterEnabled,
+    ssaoEnabled,
+    ssaoAmount,
+    ambientLightIntensity,
+    directionalLightIntensity,
+    volumetricFogEnabled,
+    volumetricFogDensity,
+    volumetricFogNoiseSeed,
+    volumetricFogNoiseIntensity,
+    volumetricFogColorR,
+    volumetricFogColorG,
+    volumetricFogColorB,
     underwaterTransitionDepth,
     underwaterFogDensity,
     underwaterHorizonMix,
@@ -802,15 +880,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     boatZ,
     boatScale,
     boatYOffset,
-    islandModel,
-    islandX,
-    islandZ,
-    islandScale,
-    islandYOffset,
-    islandShorelineBandWidth,
-    islandShorelineFoamGain,
-    collisionMode,
-    showProxySpheres,
     cameraDistance,
     cameraHeight,
     cameraAngle,
@@ -820,6 +889,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     waterMeshScale,
     waveAmplitude,
     waveFrequency,
+    waterColorR,
+    waterColorG,
+    waterColorB,
+    waterColorA,
     rippleRadius,
     rippleStrength,
     rippleDamping,
@@ -843,6 +916,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     intersectionFoamNoise,
     intersectionFoamVerticalRange,
     underwaterEnabled,
+    ssaoEnabled,
+    ssaoAmount,
+    ambientLightIntensity,
+    directionalLightIntensity,
+    volumetricFogEnabled,
+    volumetricFogDensity,
+    volumetricFogNoiseSeed,
+    volumetricFogNoiseIntensity,
+    volumetricFogColorR,
+    volumetricFogColorG,
+    volumetricFogColorB,
     underwaterTransitionDepth,
     underwaterFogDensity,
     underwaterHorizonMix,
@@ -870,15 +954,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     boatZ,
     boatScale,
     boatYOffset,
-    islandModel,
-    islandX,
-    islandZ,
-    islandScale,
-    islandYOffset,
-    islandShorelineBandWidth,
-    islandShorelineFoamGain,
-    collisionMode,
-    showProxySpheres,
     cameraDistance,
     cameraHeight,
     cameraAngle,
@@ -964,6 +1039,10 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     waterMeshScale,
     waveAmplitude,
     waveFrequency,
+    waterColorR,
+    waterColorG,
+    waterColorB,
+    waterColorA,
     rippleRadius,
     rippleStrength,
     rippleDamping,
@@ -987,6 +1066,17 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     intersectionFoamNoise,
     intersectionFoamVerticalRange,
     underwaterEnabled,
+    ssaoEnabled,
+    ssaoAmount,
+    ambientLightIntensity,
+    directionalLightIntensity,
+    volumetricFogEnabled,
+    volumetricFogDensity,
+    volumetricFogNoiseSeed,
+    volumetricFogNoiseIntensity,
+    volumetricFogColorR,
+    volumetricFogColorG,
+    volumetricFogColorB,
     underwaterTransitionDepth,
     underwaterFogDensity,
     underwaterHorizonMix,
@@ -1014,15 +1104,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     boatZ,
     boatScale,
     boatYOffset,
-    islandModel,
-    islandX,
-    islandZ,
-    islandScale,
-    islandYOffset,
-    islandShorelineBandWidth,
-    islandShorelineFoamGain,
-    collisionMode,
-    showProxySpheres,
     cameraDistance,
     cameraHeight,
     cameraAngle,
@@ -1270,9 +1351,13 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   }, [onParameterChange]);
 
   const handleBoatModelChange = useCallback((modelId: BoatModelId) => {
+    if (modelId === boatModel) return;
     setBoatModel(modelId);
     onBoatModelChange?.(modelId);
-  }, [onBoatModelChange]);
+    const offset = getDefaultBoatYOffset(modelId);
+    setBoatYOffset(offset);
+    onParameterChange('boatYOffset', offset);
+  }, [boatModel, onBoatModelChange, onParameterChange]);
 
   const handleBoatXChange = useCallback((value: number[]) => {
     const val = value[0];
@@ -1292,88 +1377,32 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     onParameterChange('boatYOffset', val);
   }, [onParameterChange]);
 
-  const handleIslandScaleChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandScale(val);
-    onParameterChange('islandScale', val);
-  }, [onParameterChange]);
-
-  const handleIslandModelChange = useCallback((modelId: IslandModelId) => {
-    setIslandModel(modelId);
-    onIslandModelChange?.(modelId);
-  }, [onIslandModelChange]);
-
-  const handleIslandXChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandX(val);
-    onParameterChange('islandX', val);
-  }, [onParameterChange]);
-
-  const handleIslandZChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandZ(val);
-    onParameterChange('islandZ', val);
-  }, [onParameterChange]);
-
-  const handleIslandYOffsetChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandYOffset(val);
-    onParameterChange('islandYOffset', val);
-  }, [onParameterChange]);
-
-  const handleIslandShorelineBandWidthChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandShorelineBandWidth(val);
-    onParameterChange('islandShorelineBandWidth', val);
-  }, [onParameterChange]);
-
-  const handleIslandShorelineFoamGainChange = useCallback((value: number[]) => {
-    const val = value[0];
-    setIslandShorelineFoamGain(val);
-    onParameterChange('islandShorelineFoamGain', val);
-  }, [onParameterChange]);
-
-  const handleCollisionModeChange = useCallback((mode: number) => {
-    setCollisionMode(mode);
-    onParameterChange('collisionMode', mode);
-    onCollisionModeChange?.(mode);
-  }, [onParameterChange, onCollisionModeChange]);
-
-  const handleProxyVisibilityChange = useCallback((enabled: number) => {
-    setShowProxySpheres(enabled);
-    onParameterChange('showProxySpheres', enabled);
-  }, [onParameterChange]);
-
-  const handleLogOffsets = useCallback(() => {
-    onParameterChange('logSiblingOffsets', 1);
-  }, [onParameterChange]);
-
   const handleCameraDistanceChange = useCallback((value: number[]) => {
     const val = value[0];
     setCameraDistance(val);
     setIsTopDownView(false);
     previousCameraTransformRef.current = null;
-    const position = orbitCameraPosition({ x: islandX, z: islandZ }, cameraAngle, val, cameraHeight);
+    const position = orbitCameraPosition({ x: boatX, z: boatZ }, cameraAngle, val, cameraHeight);
     onCameraChange(position.x, position.y, position.z);
-  }, [onCameraChange, cameraAngle, cameraHeight, islandX, islandZ]);
+  }, [onCameraChange, cameraAngle, cameraHeight, boatX, boatZ]);
 
   const handleCameraHeightChange = useCallback((value: number[]) => {
     const val = value[0];
     setCameraHeight(val);
     setIsTopDownView(false);
     previousCameraTransformRef.current = null;
-    const position = orbitCameraPosition({ x: islandX, z: islandZ }, cameraAngle, cameraDistance, val);
+    const position = orbitCameraPosition({ x: boatX, z: boatZ }, cameraAngle, cameraDistance, val);
     onCameraChange(position.x, position.y, position.z);
-  }, [onCameraChange, cameraAngle, cameraDistance, islandX, islandZ]);
+  }, [onCameraChange, cameraAngle, cameraDistance, boatX, boatZ]);
 
   const handleCameraAngleChange = useCallback((value: number[]) => {
     const val = value[0];
     setCameraAngle(val);
     setIsTopDownView(false);
     previousCameraTransformRef.current = null;
-    const position = orbitCameraPosition({ x: islandX, z: islandZ }, val, cameraDistance, cameraHeight);
+    const position = orbitCameraPosition({ x: boatX, z: boatZ }, val, cameraDistance, cameraHeight);
     onCameraChange(position.x, position.y, position.z);
-  }, [onCameraChange, cameraDistance, cameraHeight, islandX, islandZ]);
+  }, [onCameraChange, cameraDistance, cameraHeight, boatX, boatZ]);
 
   const handleToggleTopDownView = useCallback(() => {
     if (isTopDownView) {
@@ -1382,7 +1411,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
         setCameraDistance(previous.distance);
         setCameraHeight(previous.height);
         setCameraAngle(previous.angle);
-        const position = orbitCameraPosition({ x: islandX, z: islandZ }, previous.angle, previous.distance, previous.height);
+        const position = orbitCameraPosition({ x: boatX, z: boatZ }, previous.angle, previous.distance, previous.height);
         onCameraChange(position.x, position.y, position.z);
       }
       previousCameraTransformRef.current = null;
@@ -1396,8 +1425,8 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
       angle: cameraAngle,
     };
 
-    const dx = -islandX;
-    const dz = 0.001 - islandZ;
+    const dx = 0;
+    const dz = 0.001;
     const topDownDistance = Math.hypot(dx, dz);
     const topDownAngle = ((Math.atan2(dz, dx) * 180) / Math.PI + 360) % 360;
     setCameraDistance(topDownDistance);
@@ -1406,7 +1435,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
 
     onTopDownView();
     setIsTopDownView(true);
-  }, [isTopDownView, cameraDistance, cameraHeight, cameraAngle, onCameraChange, onTopDownView, islandX, islandZ]);
+  }, [isTopDownView, cameraDistance, cameraHeight, cameraAngle, onCameraChange, onTopDownView, boatX, boatZ]);
 
   const handleReset = useCallback(() => {
     setIsTopDownView(false);
@@ -1416,7 +1445,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   }, [setControlStateFromValues, pushValuesToRuntime]);
 
   const handleShaderChange = useCallback((shaderName: string) => {
-    const newWaterType = parseWaterType(shaderName);
+    const newWaterType = parseWaterTypeId(shaderName);
     setWaterType(newWaterType);
     if (onShaderChange) {
       onShaderChange(newWaterType);
@@ -1435,8 +1464,14 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     setExpandedSection(expandedSection === section ? null : section);
   };
 
-  const activeWater = getWaterTypeById(serializeWaterType(waterType));
-  const activeShaderControls = new Set<ShaderControlKey>(activeWater.shaderControlKeys);
+  const activeWaterId = serializeWaterTypeId(waterType);
+  const activeWater = getWaterTypeById(activeWaterId);
+  const activeShaderControls = new Set<ShaderControlKey>(
+    getSupportedShaderControlKeys(
+      activeWaterId,
+      shaderLanguage === 'wgsl' || shaderLanguage === 'glsl' ? shaderLanguage : undefined
+    )
+  );
   const supportsShaderControl = (key: ShaderControlKey): boolean => activeShaderControls.has(key);
   const hasEffectControls = [
     'foamIntensity',
@@ -1445,6 +1480,15 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
     'foamCellScale',
     'foamShredSlope',
     'foamFizzWeight',
+    'crestFoamEnabled',
+    'crestFoamThreshold',
+    'underwaterEnabled',
+    'underwaterTransitionDepth',
+    'underwaterFogDensity',
+    'underwaterHorizonMix',
+    'underwaterColorR',
+    'underwaterColorG',
+    'underwaterColorB',
     'causticIntensity',
     'skyReflectionMix',
     'normalDetailStrength',
@@ -1543,6 +1587,14 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
               </Button>
             </div>
           </div>
+          <div aria-label="Renderer status" className="mt-2 flex gap-3 font-mono text-xs">
+            <span className="text-green-400">
+              {renderer === 'webgpu' ? 'WebGPU active' : renderer === 'webgl' ? 'WebGL active' : 'Renderer initializing'}
+            </span>
+            <span className="text-cyan-400">
+              {shaderLanguage === 'wgsl' ? 'WGSL shaders' : shaderLanguage === 'glsl' ? 'GLSL shaders' : 'Shader pipeline initializing'}
+            </span>
+          </div>
         </CardHeader>
 
         <CardContent className="space-y-3 pb-4 pt-4">
@@ -1563,7 +1615,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
               <div className="space-y-2 pl-2">
                 <label className="text-sm font-medium text-slate-300">Shader Material</label>
                 <select
-                  value={serializeWaterType(waterType)}
+                  value={serializeWaterTypeId(waterType)}
                   onChange={(e) => handleShaderChange(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-slate-700/50 border border-slate-600/50 text-white text-sm focus:outline-none focus:border-cyan-400/50 transition-colors"
                 >
@@ -1827,6 +1879,85 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
 
             {expandedSection === 'effects' && (
               <div className="space-y-3 pl-2">
+                <div className="space-y-2">
+                  <label className="text-sm font-semibold text-slate-200">Volumetric Fog</label>
+                  <Button type="button" aria-label="Toggle volumetric fog" aria-pressed={volumetricFogEnabled === 1}
+                    variant={volumetricFogEnabled === 1 ? 'default' : 'outline'}
+                    className={volumetricFogEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                    onClick={() => {
+                      const next = volumetricFogEnabled === 1 ? 0 : 1;
+                      if (onParameterChange('volumetricFogEnabled', next) !== false) setVolumetricFogEnabled(next);
+                    }}>
+                    {volumetricFogEnabled === 1 ? 'Enabled' : 'Disabled'}
+                  </Button>
+                  {([
+                    ['volumetricFogDensity', 'Fog Density', volumetricFogDensity, setVolumetricFogDensity, 0.1, 0.001, 3],
+                    ['volumetricFogNoiseSeed', 'Fog Noise Seed', volumetricFogNoiseSeed, setVolumetricFogNoiseSeed, 9999, 1, 0],
+                    ['volumetricFogNoiseIntensity', 'Fog Noise Intensity', volumetricFogNoiseIntensity, setVolumetricFogNoiseIntensity, 1, 0.05, 2],
+                    ['volumetricFogColorR', 'Fog Color R', volumetricFogColorR, setVolumetricFogColorR, 1, 0.01, 2],
+                    ['volumetricFogColorG', 'Fog Color G', volumetricFogColorG, setVolumetricFogColorG, 1, 0.01, 2],
+                    ['volumetricFogColorB', 'Fog Color B', volumetricFogColorB, setVolumetricFogColorB, 1, 0.01, 2],
+                  ] as const).map(([key, label, value, setValue, max, step, digits]) => (
+                    <div className="space-y-2" key={key}>
+                      <label className="text-sm font-medium text-slate-300">
+                        {label}: <span className="text-purple-400 font-bold">{value.toFixed(digits)}</span>
+                      </label>
+                      <Slider aria-label={label} value={[value]} min={0} max={max} step={step}
+                        onValueChange={([next]) => { if (onParameterChange(key, next) !== false) setValue(next); }}
+                        className="w-full" />
+                    </div>
+                  ))}
+                </div>
+                {([
+                  ['ambientLightIntensity', 'Ambient Lighting', ambientLightIntensity, setAmbientLightIntensity, 2.5],
+                  ['directionalLightIntensity', 'Directional Lighting', directionalLightIntensity, setDirectionalLightIntensity, 8],
+                ] as const).map(([key, label, value, setValue, max]) => (
+                  <div className="space-y-2" key={key}>
+                    <label className="text-sm font-medium text-slate-300">
+                      {label}: <span className="text-purple-400 font-bold">{value.toFixed(2)}</span>
+                    </label>
+                    <Slider aria-label={label} value={[value]} min={0} max={max} step={0.05}
+                      onValueChange={([next]) => { if (onParameterChange(key, next) !== false) setValue(next); }}
+                      className="w-full" />
+                  </div>
+                ))}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">Screen-space ambient occlusion</label>
+                  <Button type="button" aria-label="Toggle screen-space ambient occlusion"
+                    aria-pressed={ssaoEnabled === 1}
+                    variant={ssaoEnabled === 1 ? 'default' : 'outline'}
+                    className={ssaoEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                    onClick={() => {
+                      const next = ssaoEnabled === 1 ? 0 : 1;
+                      if (onParameterChange('ssaoEnabled', next) !== false) setSsaoEnabled(next);
+                    }}>
+                    {ssaoEnabled === 1 ? 'Enabled' : 'Disabled'}
+                  </Button>
+                  <label className="block text-sm font-medium text-slate-300">
+                    Occlusion Amount: <span className="text-purple-400 font-bold">{ssaoAmount.toFixed(2)}</span>
+                  </label>
+                  <Slider aria-label="Occlusion Amount" value={[ssaoAmount]} min={0} max={2} step={0.05}
+                    onValueChange={([next]) => { setSsaoAmount(next); onParameterChange('ssaoAmount', next); }}
+                    className="w-full" />
+                </div>
+                <div className="space-y-3">
+                  <p className="text-sm font-semibold text-slate-200">Water Color</p>
+                  {([
+                    ['waterColorR', 'R', waterColorR, setWaterColorR, 1.5],
+                    ['waterColorG', 'G', waterColorG, setWaterColorG, 1.5],
+                    ['waterColorB', 'B', waterColorB, setWaterColorB, 1.5],
+                    ['waterColorA', 'A', waterColorA, setWaterColorA, 1],
+                  ] as const).map(([key, label, value, setValue, max]) => (
+                    <div className="space-y-2" key={key}>
+                      <label className="text-sm font-medium text-slate-300">
+                        {label}: <span className="text-blue-400 font-bold">{value.toFixed(2)}</span>
+                      </label>
+                      <Slider aria-label={`Water Color ${label}`} value={[value]} min={0} max={max} step={0.01}
+                        onValueChange={([next]) => { setValue(next); onParameterChange(key, next); }}
+                        className="w-full" />
+                    </div>
+                  ))}
+                </div>
                 {supportsShaderControl('foamIntensity') && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium text-slate-300">
@@ -1934,6 +2065,166 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                     min={0.0}
                     max={1.5}
                     step={0.1}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('crestFoamEnabled') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">Crest Foam</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={crestFoamEnabled === 1 ? 'default' : 'outline'}
+                      className={crestFoamEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleCrestFoamEnabledChange(1)}
+                    >
+                      Enabled
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={crestFoamEnabled === 0 ? 'default' : 'outline'}
+                      className={crestFoamEnabled === 0 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleCrestFoamEnabledChange(0)}
+                    >
+                      Disabled
+                    </Button>
+                  </div>
+                </div>
+                )}
+
+                {supportsShaderControl('crestFoamThreshold') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Crest Foam Threshold: <span className="text-purple-400 font-bold">{crestFoamThreshold.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[crestFoamThreshold]}
+                    onValueChange={(v) => handleCrestFoamThresholdChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterEnabled') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">Underwater</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={underwaterEnabled === 1 ? 'default' : 'outline'}
+                      className={underwaterEnabled === 1 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleUnderwaterEnabledChange(1)}
+                    >
+                      Enabled
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={underwaterEnabled === 0 ? 'default' : 'outline'}
+                      className={underwaterEnabled === 0 ? 'bg-purple-600 hover:bg-purple-500 text-white' : 'text-slate-300 border-slate-600'}
+                      onClick={() => handleUnderwaterEnabledChange(0)}
+                    >
+                      Disabled
+                    </Button>
+                  </div>
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterTransitionDepth') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Transition Depth: <span className="text-purple-400 font-bold">{underwaterTransitionDepth.toFixed(1)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterTransitionDepth]}
+                    onValueChange={(v) => handleUnderwaterTransitionDepthChange(v)}
+                    min={0.0}
+                    max={30.0}
+                    step={0.5}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterFogDensity') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Fog Density: <span className="text-purple-400 font-bold">{underwaterFogDensity.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterFogDensity]}
+                    onValueChange={(v) => handleUnderwaterFogDensityChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterHorizonMix') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Horizon Mix: <span className="text-purple-400 font-bold">{underwaterHorizonMix.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterHorizonMix]}
+                    onValueChange={(v) => handleUnderwaterHorizonMixChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorR') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color R: <span className="text-purple-400 font-bold">{underwaterColorR.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorR]}
+                    onValueChange={(v) => handleUnderwaterColorRChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorG') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color G: <span className="text-purple-400 font-bold">{underwaterColorG.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorG]}
+                    onValueChange={(v) => handleUnderwaterColorGChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
+                    className="w-full"
+                  />
+                </div>
+                )}
+
+                {supportsShaderControl('underwaterColorB') && (
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-slate-300">
+                    Underwater Color B: <span className="text-purple-400 font-bold">{underwaterColorB.toFixed(2)}</span>
+                  </label>
+                  <Slider
+                    value={[underwaterColorB]}
+                    onValueChange={(v) => handleUnderwaterColorBChange(v)}
+                    min={0.0}
+                    max={1.0}
+                    step={0.01}
                     className="w-full"
                   />
                 </div>
@@ -2281,127 +2572,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">Island Model</label>
-                  <select
-                    value={islandModel}
-                    onChange={(e) => handleIslandModelChange(e.target.value as IslandModelId)}
-                    className="w-full px-3 py-2 rounded-lg bg-slate-700/50 border border-slate-600/50 text-white text-sm focus:outline-none focus:border-amber-400/50 transition-colors"
-                  >
-                    {ISLAND_MODEL_OPTIONS.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island Scale: <span className="text-amber-400 font-bold">{islandScale.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandScale]}
-                    onValueChange={(v) => handleIslandScaleChange(v)}
-                    min={0.5}
-                    max={2.0}
-                    step={0.05}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island X Position: <span className="text-amber-400 font-bold">{islandX.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandX]}
-                    onValueChange={(v) => handleIslandXChange(v)}
-                    min={-200.0}
-                    max={200.0}
-                    step={0.1}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island Z Position: <span className="text-amber-400 font-bold">{islandZ.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandZ]}
-                    onValueChange={(v) => handleIslandZChange(v)}
-                    min={-200.0}
-                    max={200.0}
-                    step={0.1}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island Y Position: <span className="text-amber-400 font-bold">{islandYOffset.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandYOffset]}
-                    onValueChange={(v) => handleIslandYOffsetChange(v)}
-                    min={-20.0}
-                    max={20.0}
-                    step={0.1}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island Shoreline Band: <span className="text-amber-400 font-bold">{islandShorelineBandWidth.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandShorelineBandWidth]}
-                    onValueChange={(v) => handleIslandShorelineBandWidthChange(v)}
-                    min={0.08}
-                    max={0.8}
-                    step={0.01}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">
-                    Island Shoreline Foam Gain: <span className="text-amber-400 font-bold">{islandShorelineFoamGain.toFixed(2)}</span>
-                  </label>
-                  <Slider
-                    value={[islandShorelineFoamGain]}
-                    onValueChange={(v) => handleIslandShorelineFoamGainChange(v)}
-                    min={0.0}
-                    max={3.0}
-                    step={0.05}
-                    className="w-full"
-                  />
-                </div>
-
-                <div className="space-y-2 pt-1">
-                  <label className="text-sm font-medium text-slate-300">Collision Source</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      type="button"
-                      variant={collisionMode === 0 ? 'default' : 'outline'}
-                      className={collisionMode === 0 ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'text-slate-300 border-slate-600'}
-                      onClick={() => handleCollisionModeChange(0)}
-                    >
-                      GLB Geometry
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={collisionMode === 1 ? 'default' : 'outline'}
-                      className={collisionMode === 1 ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'text-slate-300 border-slate-600'}
-                      onClick={() => handleCollisionModeChange(1)}
-                    >
-                      Physics Proxies
-                    </Button>
-                  </div>
-                </div>
-
                 {supportsShaderControl('intersectionFoamEnabled') && (
                 <div className="space-y-2 border-t border-slate-700/30 pt-3 mt-3">
                   <label className="text-sm font-medium text-slate-300">Mesh-Water Intersection Foam</label>
@@ -2506,35 +2676,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                 </div>
                 )}
 
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-slate-300">Physics Proxy Visibility</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button
-                      type="button"
-                      variant={showProxySpheres === 1 ? 'default' : 'outline'}
-                      className={showProxySpheres === 1 ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'text-slate-300 border-slate-600'}
-                      onClick={() => handleProxyVisibilityChange(1)}
-                    >
-                      Show
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={showProxySpheres === 0 ? 'default' : 'outline'}
-                      className={showProxySpheres === 0 ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'text-slate-300 border-slate-600'}
-                      onClick={() => handleProxyVisibilityChange(0)}
-                    >
-                      Hide
-                    </Button>
-                  </div>
-                </div>
-
-                <Button
-                  type="button"
-                  onClick={handleLogOffsets}
-                  className="w-full bg-slate-700 hover:bg-slate-600 text-white"
-                >
-                  Log GLB to Proxy Offsets
-                </Button>
               </div>
             )}
           </div>
@@ -2561,9 +2702,9 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                   <Slider
                     value={[cameraDistance]}
                     onValueChange={(v) => handleCameraDistanceChange(v)}
-                    min={30}
+                    min={2}
                     max={300}
-                    step={5}
+                    step={1}
                     className="w-full"
                   />
                 </div>
@@ -2575,9 +2716,9 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
                   <Slider
                     value={[cameraHeight]}
                     onValueChange={(v) => handleCameraHeightChange(v)}
-                    min={0}
+                    min={-30}
                     max={600}
-                    step={5}
+                    step={1}
                     className="w-full"
                   />
                 </div>
@@ -2611,7 +2752,6 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
           <div className="border-t border-slate-700/30 pt-3 mt-3 text-xs text-slate-400 space-y-1">
             <p>🖱️ <span className="text-slate-300">Mouse drag</span> to look around</p>
             <p>⌨️ <span className="text-slate-300">Arrow keys</span> to move | <span className="text-slate-300">Q/E</span> down/up | <span className="text-slate-300">Shift</span> for boost</p>
-            <p>✨ <span className="text-slate-300">512×512 mesh</span> for SIGGRAPH quality</p>
           </div>
         </CardContent>
       </Card>

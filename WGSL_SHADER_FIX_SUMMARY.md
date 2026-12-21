@@ -144,7 +144,7 @@ The Manus sandbox browser environment does not have WebGPU support enabled, whic
 
 ## Files Modified
 
-- `client/src/lib/VisualOcean.ts`: Fixed shader loading and uniform buffer management
+- `client/src/lib/SigmaWater.ts`: Fixed shader loading and uniform buffer management
 - `BABYLON_WGSL_GUIDE.md`: Updated with Vite configuration options for shader serving
 
 ## Next Steps (Optional Enhancements)

@@ -17,7 +17,7 @@ The shader system is built on three core abstractions:
 - [x] ShaderRegistry with declarative API
 - [x] gerstnerWaves shader definition (full WGSL)
 - [x] oceanWaves shader definition (proper WGSL port)
-- [x] Integration into VisualOcean.ts
+- [x] Integration into SigmaWater.ts
 - [x] Automatic shader registration on startup
 - [x] 300ms fade transitions between shaders
 - [x] Uniform preservation across switches
@@ -280,5 +280,5 @@ export const newWavesDefinition: ShaderRegistryEntry = {
 - **ShaderManager**: `client/src/lib/shaders/ShaderManager.ts`
 - **ShaderRegistry**: `client/src/lib/shaders/ShaderRegistry.ts`
 - **Shader Definitions**: `client/src/lib/shaders/definitions/`
-- **VisualOcean Integration**: `client/src/lib/VisualOcean.ts`
+- **SigmaWater Integration**: `client/src/lib/SigmaWater.ts`
 - **WaterControls**: `client/src/components/WaterControls.tsx`

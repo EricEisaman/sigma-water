@@ -6,16 +6,8 @@
  */
 export {
   WATER_TYPES,
-  GerstnerWaves,
-  OceanWaves,
-  TropicalWaves,
-  StormyWaves,
-  GlassyWaves,
+  Lake,
   getWaterTypeById,
-  waterTypeToId,
-  idToWaterType,
-  parseWaterType,
-  serializeWaterType,
   parseWaterTypeId,
   serializeWaterTypeId,
   type IWaterType,

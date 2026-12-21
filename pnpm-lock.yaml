@@ -17,11 +17,11 @@ importers:
   .:
     dependencies:
       '@babylonjs/core':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^9.40.0
+        version: 9.40.0
       '@babylonjs/loaders':
-        specifier: ^9.0.0
-        version: 9.0.0(@babylonjs/core@9.0.0)(babylonjs-gltf2interface@9.0.0)
+        specifier: ^9.40.0
+        version: 9.40.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.40.0)
       '@hookform/resolvers':
         specifier: ^5.2.2
         version: 5.2.2(react-hook-form@7.64.0(react@19.2.1))
@@ -110,11 +110,11 @@ importers:
         specifier: ^1.12.0
         version: 1.12.2
       babylonjs:
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^9.40.0
+        version: 9.40.0
       babylonjs-loaders:
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^9.40.0
+        version: 9.40.0
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -212,6 +212,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: ^5.0.4
         version: 5.0.4(vite@7.1.9(@types/node@24.7.0)(jiti@2.6.1)(lightningcss@1.30.1)(tsx@4.20.6))
+      '@webgpu/types':
+        specifier: ^0.1.74
+        version: 0.1.74
       add:
         specifier: ^2.0.6
         version: 2.0.6
@@ -258,11 +261,11 @@ importers:
   packages/sigma-water-core:
     dependencies:
       '@babylonjs/core':
-        specifier: ^9.0.0
-        version: 9.0.0
+        specifier: ^9.40.0
+        version: 9.40.0
       '@babylonjs/loaders':
-        specifier: ^9.0.0
-        version: 9.0.0(@babylonjs/core@9.0.0)(babylonjs-gltf2interface@9.0.0)
+        specifier: ^9.40.0
+        version: 9.40.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.40.0)
 
 packages:
 
@@ -359,11 +362,11 @@ packages:
     resolution: {integrity: sha512-bkFqkLhh3pMBUQQkpVgWDWq/lqzc2678eUyDlTBhRqhCHFguYYGM0Efga7tYk4TogG/3x0EEl66/OQ+WGbWB/Q==}
     engines: {node: '>=6.9.0'}
 
-  '@babylonjs/core@9.0.0':
-    resolution: {integrity: sha512-Y4xbHFUw28X4EC5C7NOSzPCOaenxZQgztCB1QZ64y0C85FjZaq5DfWd6gy+EUYklbigmcMIFzCpLj78Wc8EwVw==}
+  '@babylonjs/core@9.40.0':
+    resolution: {integrity: sha512-XWjjp31lrA7Oer6OmMdgoQ8Fs1Zwd9NJFhz8m4J/BX84oJ+gmzPaMQbjl2n5bQR0zwk11CFEyAleBonMw8GF3w==}
 
-  '@babylonjs/loaders@9.0.0':
-    resolution: {integrity: sha512-zK8Mh5DmYOj6QILV1ljaEwNqSIxwPLKxFD0U6U8c9x5RbjcMGC0X5KUT05FIVr8tcZI2XCJp6LOd00Xj2NXPIA==}
+  '@babylonjs/loaders@9.40.0':
+    resolution: {integrity: sha512-Tp91AhdU7nPq1kX+UASKxr4i3kx/SflDSWe6BxhL6YmfTCPKtHJeHW2XRL9wxx5TqLEVitkmbptkbZKxZ3e1aw==}
     peerDependencies:
       '@babylonjs/core': ^9.0.0
       babylonjs-gltf2interface: ^9.0.0
@@ -1774,6 +1777,7 @@ packages:
 
   '@ungap/structured-clone@1.3.0':
     resolution: {integrity: sha512-WmoN8qaIAo7WTYWbAZuG8PYEhn5fkz7dZrqTBZ7dtt//lL2Gwms1IcnQ5yHqjDfX8Ft5j4YzDM23f87zBfDe9g==}
+    deprecated: Potential CWE-502 - Update to 1.3.1 or higher
 
   '@vitejs/plugin-react@5.0.4':
     resolution: {integrity: sha512-La0KD0vGkVkSk6K+piWDKRUyg8Rl5iAIKRMH0vMJI0Eg47bq1eOxmoObAaQG37WMW9MSyk7Cs8EIWwJC1PtzKA==}
@@ -1809,6 +1813,9 @@ packages:
 
   '@vitest/utils@2.1.9':
     resolution: {integrity: sha512-v0psaMSkNJ3A2NMrUEHFRzJtDPFn+/VWZ5WxImB21T9fjucJRmS7xCS3ppEnARb9y11OAzaD+P2Ps+b+BGX5iQ==}
+
+  '@webgpu/types@0.1.74':
+    resolution: {integrity: sha512-lgiI4hbuLcI9unnm2cL/tvCaQU45dp0xcLWJh5uB/9MBGvIA4F8XIk7nSiBeg+K4xWGYwgZKn80LmERI5CxoTA==}
 
   accepts@1.3.8:
     resolution: {integrity: sha512-PYAthTa2m2VKxuvSD3DPC/Gy+U+sOA1LAuT8mkmRuvw+NACSaeXEQ+NHcVF7rONl6qcaxV3Uuemwawk+7+SJLw==}
@@ -1846,14 +1853,14 @@ packages:
   axios@1.12.2:
     resolution: {integrity: sha512-vMJzPewAlRyOgxV2dU0Cuz2O8zzzx9VYtbJOaBgXFeLc4IV/Eg50n4LowmehOOR61S8ZMpc2K5Sa7g6A4jfkUw==}
 
-  babylonjs-gltf2interface@9.0.0:
-    resolution: {integrity: sha512-k2B6B39stVxJcATNqPGJp19732pQouZPGiMsa1uke3812ZPd2M3h2Xm+QHpRo9n8wPMFC2tPUVu+dSka0skR1w==}
+  babylonjs-gltf2interface@9.40.0:
+    resolution: {integrity: sha512-U2LT67PIHym+lzPEASmxomLbX0YhNZdOAZWgsycr0U0XkRTAyySgc4jVfsL9bUBmIxdzFK0mDwLYp8gR8+Kz7A==}
 
-  babylonjs-loaders@9.0.0:
-    resolution: {integrity: sha512-hrbXvHi8gvdOcqdMk9Zyx9A7WQ7SJ+Svt4s1IP5bUVLabWIrqo8oBHWpV4Ybw5spK48SE8EjvRPe4xwK0IbNEA==}
+  babylonjs-loaders@9.40.0:
+    resolution: {integrity: sha512-hfzd78WETKK0PDnvqTL0OJxCsWwPATDdQpq5WYIe4GfLLF2MjggJflXGLTtJrtu2bfBDJr2xXzNJlXfBCzB90g==}
 
-  babylonjs@9.0.0:
-    resolution: {integrity: sha512-NlHOf9R6GwHMoYZ+9uT0VxzhFwjoMqc9HT0o/TpEAymZZKZOa15IS2be8QTBpgHCOq0T3t3gwWq9ecpw3IQlIw==}
+  babylonjs@9.40.0:
+    resolution: {integrity: sha512-36yAKDF6YDdawH3mUYb9y+MGwWSR2/xnA2rAcpxm5F0vXQUpKjZoGDZkBJepp8ABqUR88UL6MyAKUZjI1i0h8w==}
 
   bail@2.0.2:
     resolution: {integrity: sha512-0xO6mYd7JB2YesxDKplafRpsiOzPt9V02ddPCLbY1xYGPOX24NTyN50qnUxgCPcSoYMhKpAuBTjQoRZCAkUDRw==}
@@ -3122,6 +3129,7 @@ packages:
   recharts@2.15.4:
     resolution: {integrity: sha512-UT/q6fwS3c1dHbXv2uFgYJ9BMFHu3fwnd7AYZaEQhXuYQ4hgsxLvsUXzGdKeZrW5xopzDCvuA2N41WJ88I7zIw==}
     engines: {node: '>=14'}
+    deprecated: 1.x and 2.x branches are no longer active. Bump to Recharts v3 to receive latest features and bugfixes. See https://github.com/recharts/recharts/wiki/3.0-migration-guide
     peerDependencies:
       react: ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -3284,6 +3292,7 @@ packages:
   tar@7.5.1:
     resolution: {integrity: sha512-nlGpxf+hv0v7GkWBK2V9spgactGOp0qvfWRxUMjqHyzrt3SgwE48DIv/FhqPHJYLHpgW1opq3nERbz5Anq7n1g==}
     engines: {node: '>=18'}
+    deprecated: Old versions of tar are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   tiny-invariant@1.3.3:
     resolution: {integrity: sha512-+FbBPE1o9QAYvviau/qC5SE3caw21q3xkvWKBtja5vgqOWIHHJ3ioaq1VPfn/Szqctz2bU/oYeKd9/z5BL+PVg==}
@@ -3337,6 +3346,7 @@ packages:
 
   tw-animate-css@1.4.0:
     resolution: {integrity: sha512-7bziOlRqH0hJx80h/3mbicLW7o8qLsH5+RaLR2t+OHM3D0JlWGODQKQ4cxbK7WlvmUxpcj6Kgu6EKqjrGFe3QQ==}
+    deprecated: Versions prior to 1.5.0 are no longer maintained. Please update to version 1.5.0+
 
   type-is@1.6.18:
     resolution: {integrity: sha512-TkRKr9sUTxEH8MdfuCSP7VizJyzRNMjj2J2do2Jr3Kym598JVdEksuzPQCnlFPW4ky9Q+iA+ma9BGm06XQBy8g==}
@@ -3718,12 +3728,12 @@ snapshots:
       '@babel/helper-string-parser': 7.27.1
       '@babel/helper-validator-identifier': 7.27.1
 
-  '@babylonjs/core@9.0.0': {}
+  '@babylonjs/core@9.40.0': {}
 
-  '@babylonjs/loaders@9.0.0(@babylonjs/core@9.0.0)(babylonjs-gltf2interface@9.0.0)':
+  '@babylonjs/loaders@9.40.0(@babylonjs/core@9.40.0)(babylonjs-gltf2interface@9.40.0)':
     dependencies:
-      '@babylonjs/core': 9.0.0
-      babylonjs-gltf2interface: 9.0.0
+      '@babylonjs/core': 9.40.0
+      babylonjs-gltf2interface: 9.40.0
 
   '@braintree/sanitize-url@7.1.1': {}
 
@@ -5085,6 +5095,8 @@ snapshots:
       loupe: 3.2.1
       tinyrainbow: 1.2.0
 
+  '@webgpu/types@0.1.74': {}
+
   accepts@1.3.8:
     dependencies:
       mime-types: 2.1.35
@@ -5122,14 +5134,14 @@ snapshots:
     transitivePeerDependencies:
       - debug
 
-  babylonjs-gltf2interface@9.0.0: {}
+  babylonjs-gltf2interface@9.40.0: {}
 
-  babylonjs-loaders@9.0.0:
+  babylonjs-loaders@9.40.0:
     dependencies:
-      babylonjs: 9.0.0
-      babylonjs-gltf2interface: 9.0.0
+      babylonjs: 9.40.0
+      babylonjs-gltf2interface: 9.40.0
 
-  babylonjs@9.0.0: {}
+  babylonjs@9.40.0: {}
 
   bail@2.0.2: {}
 

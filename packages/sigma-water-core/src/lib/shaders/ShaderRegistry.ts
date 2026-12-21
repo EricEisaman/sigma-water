@@ -17,6 +17,7 @@
 import { Scene, Mesh, ShaderLanguage } from '@babylonjs/core';
 import { ShaderContext, ShaderContextConfig } from './ShaderContext';
 import { ShaderManager } from './ShaderManager';
+import { parseDeclaredShaderContract } from './ShaderContract';
 
 export interface ShaderRegistryOptions {
   shaderLanguage: ShaderLanguage;
@@ -51,7 +52,11 @@ export interface ShaderRegistryEntry {
     };
   };
   
-  /** Babylon.js metadata */
+  /**
+   * Babylon.js metadata.
+   * Uniforms and samplers list the union declared by the WGSL and GLSL sources.
+   * Registration filters them to the selected shader language.
+   */
   babylon: {
     uniforms: string[];
     attributes: string[];
@@ -106,12 +111,36 @@ export class ShaderRegistry {
     throw new Error(`Invalid ${stage} shader source for ${shaderId}: expected shader string`);
   }
 
-  private resolveEntryShader(entry: ShaderRegistryEntry): { vertex: string; fragment: string } {
-    const fallbackShader = this.options.preferFallbackShader ? entry.shader.fallback : undefined;
-    return {
-      vertex: this.resolveShaderSource(fallbackShader?.vertex ?? entry.shader.vertex, entry.id, 'vertex'),
-      fragment: this.resolveShaderSource(fallbackShader?.fragment ?? entry.shader.fragment, entry.id, 'fragment'),
-    };
+  private resolveEntryShader(
+    entry: ShaderRegistryEntry
+  ): { vertex: string; fragment: string; language: ShaderLanguage } {
+    const useFallback =
+      this.options.preferFallbackShader || this.options.shaderLanguage === ShaderLanguage.GLSL;
+
+    // Phase One: GLSL-only shaders have shader code directly (no fallback property)
+    // Phase Two: Multi-language shaders have fallback as GLSL when main is WGSL
+    if (useFallback && entry.shader.fallback) {
+      // Phase Two multi-language shader: use the fallback
+      return {
+        vertex: this.resolveShaderSource(entry.shader.fallback.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fallback.fragment, entry.id, 'fragment'),
+        language: ShaderLanguage.GLSL,
+      };
+    } else if (useFallback) {
+      // Phase One GLSL-only shader: use the main shader directly
+      return {
+        vertex: this.resolveShaderSource(entry.shader.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fragment, entry.id, 'fragment'),
+        language: ShaderLanguage.GLSL,
+      };
+    } else {
+      // Using primary shader (Phase Two WGSL)
+      return {
+        vertex: this.resolveShaderSource(entry.shader.vertex, entry.id, 'vertex'),
+        fragment: this.resolveShaderSource(entry.shader.fragment, entry.id, 'fragment'),
+        language: this.options.shaderLanguage,
+      };
+    }
   }
 
   /**
@@ -131,6 +160,15 @@ export class ShaderRegistry {
       // Store entry
       this.entries.set(entry.id, entry);
 
+      const contract = parseDeclaredShaderContract(
+        selectedShader.language === ShaderLanguage.GLSL ? 'glsl' : 'wgsl',
+        selectedShader.vertex,
+        selectedShader.fragment
+      );
+      const declaredUniforms = new Set(contract.uniforms);
+      const declaredAttributes = new Set(contract.attributes);
+      const declaredSamplers = new Set(contract.samplers);
+
       // Create and register context
       const config: ShaderContextConfig = {
         id: entry.id,
@@ -138,10 +176,13 @@ export class ShaderRegistry {
         description: entry.description,
         vertexCode: selectedShader.vertex,
         fragmentCode: selectedShader.fragment,
-        shaderLanguage: this.options.preferFallbackShader ? ShaderLanguage.GLSL : this.options.shaderLanguage,
-        uniforms: entry.babylon.uniforms,
-        attributes: entry.babylon.attributes,
-        samplers: entry.babylon.samplers,
+        shaderLanguage: selectedShader.language,
+        uniforms: entry.babylon.uniforms.filter((name) => declaredUniforms.has(name)),
+        attributes:
+          selectedShader.language === ShaderLanguage.WGSL
+            ? entry.babylon.attributes.filter((name) => declaredAttributes.has(name))
+            : entry.babylon.attributes,
+        samplers: entry.babylon.samplers?.filter((name) => declaredSamplers.has(name)),
         uniformBuffers: entry.babylon.uniformBuffers,
       };
 

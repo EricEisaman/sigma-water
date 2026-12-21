@@ -22,7 +22,7 @@ When making tradeoffs, choose what best preserves trust, clarity, and long-term 
 
 - Frontend build system: Vite.
 - Build output directory: dist/public.
-- Active renderer runtime: client/src/lib/VisualOcean.ts.
+- Active renderer runtime: client/src/lib/SigmaWater.ts.
 - Active page entry that creates renderer: client/src/pages/Home.tsx.
 - Controls UI: client/src/components/WaterControls.tsx.
 - WebGPU + WGSL is the active rendering path.
@@ -73,7 +73,7 @@ Only use Render Web Service when explicitly requested.
 
 ## 5) Current Renderer Architecture Notes
 
-- Ocean uses custom WGSL ShaderMaterial in VisualOcean.
+- Ocean uses custom WGSL ShaderMaterial in SigmaWater.
 - There is a fallback StandardMaterial path for ocean when shader setup or render-time shader execution fails.
 - Boat and island load from GLB and are parented under explicit container TransformNodes.
 - Parent physics proxies are collision and animation sources:
@@ -118,7 +118,7 @@ If adding controls:
 5. Apply in initial mount effect.
 6. Include in persistence effect.
 7. Wire in reset handler.
-8. Handle in VisualOcean updateParameter key map.
+8. Handle in SigmaWater updateParameter key map.
 9. Push into shader uniforms if needed at init and per-frame updates.
 
 Notes for persistence compatibility:
@@ -156,7 +156,7 @@ If underwater transition seems wrong:
 
 Common safe files for hotfixes:
 
-- client/src/lib/VisualOcean.ts
+- client/src/lib/SigmaWater.ts
 - client/src/components/WaterControls.tsx
 - client/src/pages/Home.tsx
 - client/index.html
@@ -190,7 +190,17 @@ Before finishing production work:
 - GLB visual rendering can still appear offset relative to parent physics proxies in some scenarios despite small logged center offsets.
 - Defer deep transform-chain investigation unless explicitly prioritized over current feature/incident work.
 
+## 11) Codespace Memory Maintenance
+
+Bots must periodically check Codespace container memory and disk, then clear caches and clean up as required. Do this at the start of long sessions, after dependency or browser installs, after builds and e2e runs, and whenever commands slow down or run out of memory.
+
+- Check first: `free -h`, `df -h`, and `du -sh ~/.cache/ms-playwright ~/.cache/pnpm node_modules/.vite dist .manus-logs 2>/dev/null`.
+- Clear safe caches as required: `pnpm store prune`, remove `node_modules/.vite`, and remove stale Playwright browser revisions under `~/.cache/ms-playwright`, keeping the revision the installed Playwright version needs.
+- Remove rebuildable output when space is tight: `dist/` and old `.manus-logs/` contents.
+- Re-check `free -h` and `df -h` after cleanup and report what was reclaimed.
+- Never delete `node_modules` wholesale without a reinstall plan, and never run `git clean -fdx` without checking `git status --short` first. Preserve all uncommitted work.
+
 ---
 
-Last updated: 2026-03-29
+Last updated: 2026-12-20
 Intent: reliability and fast incident recovery.

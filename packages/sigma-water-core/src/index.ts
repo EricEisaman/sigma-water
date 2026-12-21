@@ -1,18 +1,8 @@
 export {
   WATER_TYPES,
   SHADER_CONTROL_KEYS,
-  GerstnerWaves,
-  OceanWaves,
-  ToonWater,
-  TropicalWaves,
-  StormyWaves,
-  GlassyWaves,
-  RippleFlux,
+  Lake,
   getWaterTypeById,
-  waterTypeToId,
-  idToWaterType,
-  parseWaterType,
-  serializeWaterType,
   parseWaterTypeId,
   serializeWaterTypeId,
   type IWater,
@@ -23,12 +13,18 @@ export {
   type WaterTypeId,
 } from './water/WaterTypeRegistry';
 
-export { VisualOcean } from './lib/VisualOcean';
-export { type VisualOceanConfig } from './lib/VisualOcean';
+export {
+  getSupportedShaderControlKeys,
+  type ShaderContractLanguage,
+} from './lib/water/ShaderParameterFilter';
+export { SigmaWater, DEFAULT_AMBIENT_LIGHT, DEFAULT_DIRECTIONAL_LIGHT } from './lib/SigmaWater';
+export { DEFAULT_VOLUMETRIC_FOG } from './lib/lake/VolumetricFog';
+export { type SigmaWaterConfig } from './lib/SigmaWater';
 export { type IWaterMesh, type IWaterMeshConfig } from './lib/water/WaterMeshFactory';
 export { RippleFluxSimulation } from './lib/water/RippleFluxSimulation';
 export {
   BOAT_MODEL_OPTIONS,
+  getDefaultBoatYOffset,
   ISLAND_MODEL_OPTIONS,
   normalizeBoatModelId,
   isBoatModelId,
@@ -37,3 +33,8 @@ export {
   type IslandModelId,
   type ObjectModelOption,
 } from './models/objectModels';
+export {
+  createLakeLaunch,
+  type LakeLaunchModel,
+  type LakeLaunchOptions,
+} from './models/LakeLaunch';

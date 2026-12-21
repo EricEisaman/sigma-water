@@ -1,0 +1,57 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`shader definition contracts > matches the per-language declared contract manifest 1`] = `
+{
+  "lake": {
+    "glsl": {
+      "attributes": [
+        "normal",
+        "position",
+        "uv",
+      ],
+      "samplers": [
+        "reflectionDepth",
+        "reflectionTexture",
+        "refractionDepth",
+        "refractionTexture",
+        "sunShadowMap",
+        "surfaceAtlas",
+        "wakeMap",
+      ],
+      "uniforms": [
+        "absorptionCoefficients",
+        "beamLoss",
+        "cameraPosition",
+        "climate",
+        "clipPlanes",
+        "diffuseLoss",
+        "foamColor",
+        "foamEdgeDistance",
+        "foamIntensity",
+        "foamWidth",
+        "mirrorInverse",
+        "projectionMatrix",
+        "reflectionMatrix",
+        "refractiveIndex",
+        "specularIntensity",
+        "submerged",
+        "sunColor",
+        "sunDirection",
+        "sunShadowMatrix",
+        "sunWater",
+        "terrainScale",
+        "time",
+        "underwaterFactor",
+        "viewMatrix",
+        "wakeRegion",
+        "waterColorA",
+        "waterColorB",
+        "waterColorG",
+        "waterColorR",
+        "waveAmplitude",
+        "waveFrequency",
+      ],
+    },
+  },
+}
+`;

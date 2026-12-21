@@ -1,0 +1,57 @@
+Sierra Water
+============
+
+This project includes code adapted for Babylon.js from Sierra Water by Rehan
+and Sierra Water contributors: https://patch.gg/rehan/sierra-water
+
+The original source code is available under the MIT License:
+
+MIT License
+
+Copyright (c) 2026 Rehan and Sierra Water contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Sierra Water's original artwork, foliage atlas, and boat designs are licensed under
+Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+The boat design and forest are being adapted to Babylon.js and are not yet
+complete ports.
+
+Dry River Pebbles by Amal Kumar, via Poly Haven, is licensed under CC0:
+https://polyhaven.com/a/dry_river_pebbles
+https://polyhaven.com/license
+
+Rock Boulder Dry by Dimitrios Savva and Rico Cilliers, via Poly Haven, is licensed under CC0:
+https://polyhaven.com/a/rock_boulder_dry
+
+Gravelly Sand by Dario Barresi, via Poly Haven, is licensed under CC0:
+https://polyhaven.com/a/gravelly_sand
+
+Lake audio recordings
+=====================
+
+The lake-sounds.mp3 asset from Sierra Water contains recordings released under CC0 1.0:
+
+- "Kayak or Canoe, Paddling on Lake" by CHallSmith:
+  https://freesound.org/people/CHallSmith/sounds/870597/
+- "Water lapping at shore on McClintock Bay" by SoundsLikeYukon:
+  https://freesound.org/people/SoundsLikeYukon/sounds/758708/
+
+https://creativecommons.org/publicdomain/zero/1.0/
+

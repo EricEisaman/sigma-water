@@ -45,7 +45,7 @@ test('fog binds its animated time, height, and medium settings', () => {
   try {
     fog.update({ enabled: true, density: 0.02, noiseSeed: 37, noiseIntensity: 0.8, color: Color3.White() });
     fog.setTime(12);
-    Reflect.get(fog, 'postProcess').onApply(effect);
+    Reflect.get(fog, 'postProcess').onApplyObservable.notifyObservers(effect);
     expect(effect.setFloat).toHaveBeenCalledWith('fogHeight', -4);
     expect(effect.setFloat).toHaveBeenCalledWith('fogTime', 12);
     expect(effect.setFloat).toHaveBeenCalledWith('fogDensity', 0.02);

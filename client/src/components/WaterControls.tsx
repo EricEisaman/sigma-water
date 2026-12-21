@@ -145,7 +145,7 @@ const DEFAULT_VALUES: ControlValues = {
   waterColorR: 0.17,
   waterColorG: 0.84,
   waterColorB: 0.73,
-  waterColorA: 0.85,
+  waterColorA: 0.91,
   rippleRadius: 3.2,
   rippleStrength: 0.35,
   rippleDamping: 0.965,

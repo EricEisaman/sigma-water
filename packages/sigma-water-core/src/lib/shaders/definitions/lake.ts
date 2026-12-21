@@ -122,6 +122,6 @@ export const lakeDefinition: ShaderRegistryEntry = {
     waterColorR: 0.17,
     waterColorG: 0.84,
     waterColorB: 0.73,
-    waterColorA: 0.85,
+    waterColorA: 0.91,
   },
 };

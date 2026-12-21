@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WaterControls } from "@/components/WaterControls";
 import { SigmaWater, type BoatModelId, WaterType, serializeWaterTypeId, BOAT_MODEL_OPTIONS } from "@sigma-water/core";
-import { Volume2, VolumeX } from "lucide-react";
+import { Maximize, Minimize, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Home() {
@@ -19,8 +19,29 @@ export default function Home() {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [soundBusy, setSoundBusy] = useState(false);
   const [soundError, setSoundError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const driveInputs = useRef(new Set<string>());
   const traceSeqRef = useRef(0);
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement !== null);
+    syncFullscreen();
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await document.documentElement.requestFullscreen();
+      }
+    } catch (err) {
+      console.error("Unable to toggle fullscreen:", err);
+      toast.error("Unable to change fullscreen mode");
+    }
+  }, []);
 
   const syncDriveInput = useCallback(() => {
     const keys = driveInputs.current;
@@ -245,7 +266,7 @@ export default function Home() {
   }, [soundBusy, soundEnabled]);
 
   return (
-    <div className="w-full h-screen bg-gradient-to-b from-sky-200 via-sky-300 to-blue-400 overflow-hidden flex flex-col relative">
+    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-gradient-to-b from-sky-200 via-sky-300 to-blue-400">
       {/* Canvas */}
       <canvas
         ref={canvasRef}
@@ -288,19 +309,35 @@ export default function Home() {
 
       {/* Header info */}
       {initialized && !error && (
-        <div className="absolute top-4 left-4 bg-white/95 backdrop-blur-md text-gray-900 p-5 rounded-xl shadow-xl z-40 border border-white/30 max-w-sm">
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
-            🌊 Sigma Water
-          </h1>
-          <p className="text-sm text-gray-600 mt-1 font-medium">FINE WATER FOR SIGMAS</p>
-          <button type="button" onClick={toggleSound} disabled={soundBusy}
-            aria-label={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
-            aria-pressed={soundEnabled} title={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
-            className="mt-3 rounded bg-blue-600 p-2 text-white disabled:opacity-50">
-            {soundEnabled ? <Volume2 size={20} aria-hidden="true" /> : <VolumeX size={20} aria-hidden="true" />}
-          </button>
+        <div className="absolute left-4 top-4 z-40 max-w-[calc(100%-5.5rem)] rounded-2xl border border-white/50 bg-white/90 p-3 text-slate-900 shadow-xl backdrop-blur-md sm:p-4">
+          <div className="flex items-center gap-4">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Sigma Water</h1>
+              <p className="mt-0.5 text-[10px] font-semibold tracking-widest text-slate-500 sm:text-xs">FINE WATER FOR SIGMAS</p>
+            </div>
+            <button type="button" onClick={toggleSound} disabled={soundBusy}
+              aria-label={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
+              aria-pressed={soundEnabled} title={soundEnabled ? "Mute lake sounds" : "Play lake sounds"}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition-colors hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50">
+              {soundEnabled ? <Volume2 size={19} aria-hidden="true" /> : <VolumeX size={19} aria-hidden="true" />}
+            </button>
+          </div>
           {soundError && <p role="alert" className="mt-2 text-sm text-red-700">{soundError}</p>}
         </div>
+      )}
+
+      {initialized && !error && (
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          disabled={!document.fullscreenEnabled}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+          aria-pressed={isFullscreen}
+          title={!document.fullscreenEnabled ? "Fullscreen is unavailable" : isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+          className="absolute right-4 top-4 z-40 flex h-11 w-11 items-center justify-center rounded-xl border border-white/50 bg-white/90 text-slate-700 shadow-xl backdrop-blur-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+        </button>
       )}
 
       {/* Water Controls */}
@@ -319,9 +356,9 @@ export default function Home() {
 
       {/* Status line */}
       {initialized && !error && (
-        <div className="absolute bottom-4 left-4 bg-black/60 backdrop-blur-md text-white p-3 rounded-lg z-40 text-xs border border-white/10 font-mono space-y-1">
-          <p className="text-amber-400">⚓ {BOAT_MODEL_OPTIONS.find(o => o.id === boatModel)?.label ?? boatModel}</p>
-          <button type="button" className="rounded bg-blue-600 px-3 py-2 font-semibold text-white"
+        <div className={`absolute left-4 z-40 max-w-[calc(100%-2rem)] space-y-2 rounded-xl border border-white/10 bg-slate-900/85 p-3 text-xs text-white shadow-xl backdrop-blur-md ${driving ? 'bottom-20 sm:bottom-4' : 'bottom-4 max-w-[calc(100%-9rem)]'}`}>
+          <p className="font-medium text-slate-300">{BOAT_MODEL_OPTIONS.find(o => o.id === boatModel)?.label ?? boatModel}</p>
+          <button type="button" className="rounded-lg bg-blue-600 px-3 py-2 font-semibold text-white transition-colors hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             onClick={() => setDriving(value => !value)}>
             {driving ? 'Exit boat driving' : 'Drive boat'}
           </button>
@@ -329,13 +366,13 @@ export default function Home() {
             <>
               <p>{boatModel === 'lakeKayak' ? 'W / ↑ paddle · S / ↓ stop' : 'W / ↑ accelerate · S / ↓ brake'} · A D / ← → steer</p>
               <p>Scroll to zoom</p>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {([
                   ['left', 'Steer left'], ['forward', boatModel === 'lakeKayak' ? 'Paddle' : 'Accelerate'],
                   ['brake', boatModel === 'lakeKayak' ? 'Stop paddling' : 'Brake'], ['right', 'Steer right'],
                 ] as const).map(([name, label]) => (
                   <button key={name} type="button" aria-label={label}
-                    className="rounded bg-slate-700 px-3 py-2 touch-none"
+                    className="touch-none rounded-lg bg-slate-700 px-3 py-2 transition-colors hover:bg-slate-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                     onPointerDown={(event) => {
                       event.currentTarget.setPointerCapture(event.pointerId);
                       driveInputs.current.add(name);

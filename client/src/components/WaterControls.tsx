@@ -1529,7 +1529,7 @@ export function WaterControls({ onParameterChange, onCameraChange, onTopDownView
   return (
     <>
     <div
-      className={`fixed bottom-4 right-4 w-96 max-h-[600px] overflow-y-auto bg-gradient-to-b from-slate-900/95 to-slate-950/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-2xl z-50 select-none transform-gpu transition-all duration-200 ease-out ${panelTransitionClasses}`}
+      className={`fixed bottom-4 right-4 w-96 max-w-[calc(100%-2rem)] max-h-[min(600px,calc(100dvh-6rem))] overflow-y-auto bg-gradient-to-b from-slate-900/95 to-slate-950/95 backdrop-blur-xl border border-slate-700/50 rounded-xl shadow-2xl z-50 select-none transform-gpu transition-all duration-200 ease-out ${panelTransitionClasses}`}
     >
       <Card className="border-0 shadow-none bg-transparent">
         <CardHeader className="pb-3 border-b border-slate-700/30">
